@@ -325,23 +325,25 @@ fun SettingsScreen(
             }
         }
 
-        // Feedback section
-        item {
-            SettingsCard(title = "Une idée ou un petit souci ?") {
-                Text(
-                    text = "Partage une suggestion ou signale un détail qui gêne pour faire évoluer l'application.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = { showFeedbackSheet = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                ) {
-                    Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Envoyer un retour")
+        // Feedback section (shown automatically once FEEDBACK_ENDPOINT_URL is configured)
+        if (BuildConfig.FEEDBACK_ENDPOINT_URL.isNotBlank()) {
+            item {
+                SettingsCard(title = "Une idée ou un petit souci ?") {
+                    Text(
+                        text = "Partage une suggestion ou signale un détail qui gêne pour faire évoluer l'application.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { showFeedbackSheet = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                    ) {
+                        Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Envoyer un retour")
+                    }
                 }
             }
         }
