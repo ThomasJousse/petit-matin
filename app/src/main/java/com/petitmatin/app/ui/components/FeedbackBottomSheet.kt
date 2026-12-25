@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.petitmatin.app.BuildConfig
 import com.petitmatin.app.feedback.FeedbackCategory
 import com.petitmatin.app.feedback.FeedbackSubmitResult
+import com.petitmatin.app.util.SunTimesCalculator
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,7 +72,11 @@ fun FeedbackBottomSheet(
                         .padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    LittleSunMascot(mood = SunMood.CELEBRATING, size = 96.dp)
+                    CoconMascot(
+                        mood = SunMood.CELEBRATING,
+                        isEvening = SunTimesCalculator.isMoonTime(),
+                        size = 96.dp,
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "Merci pour ton retour !",

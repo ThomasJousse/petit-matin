@@ -373,7 +373,7 @@ object ActionCatalog {
         ),
     )
 
-    val allActionEmojis: List<String> = emojiCategories.flatMap { it.emojis }
+    val allActionEmojis: List<String> = emojiCategories.flatMap { it.emojis }.distinct()
 
     val routineEmojis: List<String> = listOf(
         "☀️", "🌙", "🌤️", "🌸", "☕", "🍵", "🌿", "✨", "🧘", "🏡", "⚡", "💛",

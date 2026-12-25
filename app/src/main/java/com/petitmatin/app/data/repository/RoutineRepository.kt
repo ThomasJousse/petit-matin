@@ -17,6 +17,8 @@ import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.model.CatalogAction
 import com.petitmatin.app.timer.StepOutcome
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -25,6 +27,7 @@ class RoutineRepository(
     private val customActionDao: CustomActionDao,
     private val completionDao: CompletionDao,
 ) {
+    private val librarySeedMutex = Mutex()
     fun observeRoutines(): Flow<List<RoutineWithActions>> =
         routineDao.observeRoutinesWithActions()
 
@@ -134,10 +137,31 @@ class RoutineRepository(
      * - Never restores a deleted built-in action (thanks to isDeleted tombstone).
      * - Never removes user-created actions.
      */
-    suspend fun ensureBuiltInLibrarySeeded() {
+    suspend fun ensureBuiltInLibrarySeeded() = librarySeedMutex.withLock {
         val existingAll = customActionDao.getAllIncludingDeleted()
-        val existingBuiltInIds = existingAll.mapNotNull { it.sourceBuiltInId }.toSet()
-        val existingActiveTitles = existingAll
+
+        // Clean up any duplicate built-in rows created by an earlier startup race
+        val byBuiltInId = existingAll
+            .filter { it.sourceBuiltInId != null }
+            .groupBy { it.sourceBuiltInId!! }
+        for ((_, duplicates) in byBuiltInId) {
+            if (duplicates.size > 1) {
+                val sorted = duplicates.sortedWith(
+                    compareByDescending<CustomActionEntity> { it.isDeleted }
+                        .thenBy { it.id },
+                )
+                val keep = sorted.first()
+                sorted.drop(1).forEach { extra ->
+                    if (extra.id != keep.id) {
+                        customActionDao.delete(extra)
+                    }
+                }
+            }
+        }
+
+        val cleanedAll = customActionDao.getAllIncludingDeleted()
+        val existingBuiltInIds = cleanedAll.mapNotNull { it.sourceBuiltInId }.toSet()
+        val existingActiveTitles = cleanedAll
             .filter { !it.isDeleted }
             .map { it.title.trim().lowercase() }
             .toSet()

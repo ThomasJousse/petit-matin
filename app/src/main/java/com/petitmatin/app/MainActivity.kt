@@ -18,7 +18,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        handleIntent(intent)
+        if (savedInstanceState == null) {
+            handleIntent(intent)
+        }
 
         val app = application as PetitMatinApplication
         setContent {
@@ -44,10 +46,12 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         if (intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_TIMER, false)) {
             pendingOpenTimer = true
+            intent.removeExtra(NotificationHelper.EXTRA_OPEN_TIMER)
         }
         val routineId = intent.getLongExtra(NotificationHelper.EXTRA_START_ROUTINE_ID, -1L)
         if (routineId > 0L) {
             pendingStartRoutineId = routineId
+            intent.removeExtra(NotificationHelper.EXTRA_START_ROUTINE_ID)
         }
     }
 }

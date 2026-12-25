@@ -441,6 +441,39 @@ private fun LibraryActionFormDialog(
                     }
                 }
 
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LibraryDurationStepper(
+                        label = "Min",
+                        value = minutes,
+                        onDecrement = {
+                            val nextMin = (minutes - 1).coerceAtLeast(0)
+                            if (nextMin == 0 && seconds < 15) seconds = 15
+                            minutes = nextMin
+                        },
+                        onIncrement = { minutes = (minutes + 1).coerceAtMost(90) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    LibraryDurationStepper(
+                        label = "Sec",
+                        value = seconds,
+                        onDecrement = {
+                            seconds = when {
+                                minutes == 0 && seconds <= 15 -> 15
+                                seconds >= 15 -> seconds - 15
+                                else -> 45
+                            }
+                        },
+                        onIncrement = {
+                            val next = (seconds + 15) % 60
+                            seconds = if (minutes == 0 && next == 0) 15 else next
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
                 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -468,4 +501,37 @@ private fun LibraryActionFormDialog(
             }
         },
     )
+}
+
+@Composable
+private fun LibraryDurationStepper(
+    label: String,
+    value: Int,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            TextButton(onClick = onDecrement, contentPadding = PaddingValues(2.dp)) {
+                Text("−", style = MaterialTheme.typography.titleMedium)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(value.toString(), style = MaterialTheme.typography.titleSmall)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = onIncrement, contentPadding = PaddingValues(2.dp)) {
+                Text("+", style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
 }

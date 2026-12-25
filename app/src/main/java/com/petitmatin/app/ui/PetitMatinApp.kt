@@ -143,11 +143,7 @@ fun PetitMatinApp(
         LaunchedEffect(Unit) {
             app.appUpdateManager.checkQuietlyIfDue()
             app.routineRepository.ensureBuiltInLibrarySeeded()
-        }
-
-        LaunchedEffect(prefs.customActionsBackfilled) {
             if (!prefs.customActionsBackfilled) {
-                app.routineRepository.ensureBuiltInLibrarySeeded()
                 app.routineRepository.backfillExistingCustomActionsIfNeeded()
                 app.preferencesRepository.setCustomActionsBackfilled(true)
             }

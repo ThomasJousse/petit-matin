@@ -98,7 +98,7 @@ fun HomeScreen(
     val currentMoment = remember(currentHour, isAfterSunset) {
         when {
             currentHour in 5..11 -> RoutineMoment.MORNING
-            isAfterSunset || currentHour >= 19 -> RoutineMoment.EVENING
+            isAfterSunset -> RoutineMoment.EVENING
             else -> RoutineMoment.DAY
         }
     }
@@ -116,7 +116,7 @@ fun HomeScreen(
     val (greeting, subtitle) = remember(currentHour, isAfterSunset) {
         when {
             currentHour in 5..11 -> "Bonjour tout en douceur" to "Un moment calme pour bien démarrer ?"
-            isAfterSunset || currentHour >= 19 -> "Douce soirée" to "Prête à entrer dans ton cocon du soir ?"
+            isAfterSunset -> "Douce soirée" to "Prête à entrer dans ton cocon du soir ?"
             else -> "Belle journée à toi" to "Envie d'une petite parenthèse à ton rythme ?"
         }
     }

@@ -11,7 +11,10 @@ import com.petitmatin.app.data.local.RoutineDao
 import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineSubActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.ActionCategory
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -277,5 +280,36 @@ class CustomActionSyncTest {
         repo.deleteCompletionLog(logId)
         assertTrue(completionDao.logs.isEmpty())
         assertTrue(completionDao.stepLogs.isEmpty())
+    }
+
+    @Test
+    fun concurrentSeedingProducesNoDuplicatesAndCleansLegacyDuplicates() = runTest {
+        val customDao = FakeCustomActionDao()
+        val repo = RoutineRepository(FakeRoutineDao(), customDao, FakeCompletionDao())
+
+        // Simulate two parallel callers racing on app startup
+        listOf(
+            async { repo.ensureBuiltInLibrarySeeded() },
+            async { repo.ensureBuiltInLibrarySeeded() },
+        ).awaitAll()
+
+        assertEquals(ActionCatalog.items.size, customDao.items.size)
+
+        // Simulate duplicate rows from an earlier build (including one deleted tombstone)
+        val water = customDao.items.first { it.sourceBuiltInId == "water" }
+        customDao.insert(water.copy(id = 0L, isDeleted = true))
+        assertEquals(ActionCatalog.items.size + 1, customDao.items.size)
+
+        repo.ensureBuiltInLibrarySeeded()
+        val waterRows = customDao.items.filter { it.sourceBuiltInId == "water" }
+        assertEquals(1, waterRows.size)
+        assertTrue(waterRows.first().isDeleted)
+    }
+
+    @Test
+    fun actionCatalogEmojisAreAllUniqueAndAtLeastSeventy() {
+        val all = ActionCatalog.allActionEmojis
+        assertTrue("Expected at least 70 emojis, got ${all.size}", all.size >= 70)
+        assertEquals(all.size, all.distinct().size)
     }
 }

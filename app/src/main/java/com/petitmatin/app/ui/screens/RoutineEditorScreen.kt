@@ -27,6 +27,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -82,6 +84,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -134,7 +137,7 @@ fun RoutineEditorScreen(
     var draggedActionId by remember { mutableStateOf<Long?>(null) }
     var draggedOffsetY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(actionsWithSub, draggedActionId) {
+    LaunchedEffect(actionsWithSub) {
         if (draggedActionId == null) {
             localActions = actionsWithSub
         }
@@ -998,7 +1001,7 @@ private fun AddActionBottomSheet(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Edit,
-                                            contentDescription = "Modifier l'action perso",
+                                            contentDescription = "Modifier l'action",
                                             modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1165,10 +1168,11 @@ private fun EditCustomCatalogActionDialog(
             ActionCategory.entries.firstOrNull { it.name == customAction.category } ?: ActionCategory.ESPRIT,
         )
     }
+    var showDeleteConfirm by remember(customAction.id) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Modifier l'action perso") },
+        title = { Text("Modifier l'action") },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -1216,8 +1220,8 @@ private fun EditCustomCatalogActionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
                 )
-                TextButton(onClick = onDelete) {
-                    Text("Retirer du catalogue réutilisable", color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { showDeleteConfirm = true }) {
+                    Text("Supprimer de la bibliothèque", color = MaterialTheme.colorScheme.error)
                 }
             }
         },
@@ -1238,6 +1242,33 @@ private fun EditCustomCatalogActionDialog(
             }
         },
     )
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Supprimer « ${customAction.title} » ?") },
+            text = {
+                Text(
+                    "Cette action sera retirée définitivement de ta bibliothèque (elle ne réapparaîtra pas lors des mises à jour). Tes routines actuelles et ton historique passé restent intacts.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                ) {
+                    Text("Supprimer")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Annuler")
+                }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1434,6 +1465,17 @@ private fun SubActionsEditorSection(
                 }
             }
 
+            val commitDraftSubAction = {
+                val cleaned = draftTitle.trim()
+                if (cleaned.isNotEmpty()) {
+                    onChange(subActions + (draftEmoji to cleaned))
+                    if (saveSubToCatalog) {
+                        onSaveCustomSubToCatalog(draftEmoji, cleaned)
+                    }
+                    draftTitle = ""
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1454,20 +1496,13 @@ private fun SubActionsEditorSection(
                     onValueChange = { draftTitle = it },
                     placeholder = { Text("Ajouter une sous-action…") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { commitDraftSubAction() }),
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
                 )
                 IconButton(
-                    onClick = {
-                        val cleaned = draftTitle.trim()
-                        if (cleaned.isNotEmpty()) {
-                            onChange(subActions + (draftEmoji to cleaned))
-                            if (saveSubToCatalog) {
-                                onSaveCustomSubToCatalog(draftEmoji, cleaned)
-                            }
-                            draftTitle = ""
-                        }
-                    },
+                    onClick = commitDraftSubAction,
                     enabled = draftTitle.isNotBlank(),
                 ) {
                     Icon(

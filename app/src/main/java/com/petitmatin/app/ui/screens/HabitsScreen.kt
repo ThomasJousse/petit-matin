@@ -37,6 +37,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -95,6 +96,18 @@ fun HabitsScreen(
 
     val habitInsights = remember(filteredLogs) {
         HabitAnalyticsCalculator.computeHabitInsights(filteredLogs)
+    }
+
+    LaunchedEffect(distinctRoutines) {
+        if (selectedRoutineFilter != null && selectedRoutineFilter !in distinctRoutines) {
+            selectedRoutineFilter = null
+        }
+    }
+
+    LaunchedEffect(habitInsights) {
+        if (selectedActionTitle != null && habitInsights.none { it.title.equals(selectedActionTitle, ignoreCase = true) }) {
+            selectedActionTitle = null
+        }
     }
 
     val displayedInsights = remember(habitInsights, onlySkippedFilter) {

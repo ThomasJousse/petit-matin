@@ -49,9 +49,10 @@ class AppUpdateManager(
     }
 
     /**
-     * Quiet background check on app startup (at most once every 12h, silent on network failure).
+     * Quiet background check on app startup (at most once every 30 min, silent on network failure).
      */
     fun checkQuietlyIfDue() {
+        if (_state.value !is UpdateState.Idle) return
         scope.launch {
             val prefs = preferencesRepository.preferences.first()
             val now = System.currentTimeMillis()

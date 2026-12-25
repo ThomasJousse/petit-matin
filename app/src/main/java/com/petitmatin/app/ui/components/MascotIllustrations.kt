@@ -265,7 +265,7 @@ fun LittleMoonMascot(
             center = Offset(w * 0.20f, h * 0.25f - bob * 0.6f),
         )
         drawCircle(
-            color = starColor.copy(alpha = 1.35f - twinkle * 0.5f),
+            color = starColor.copy(alpha = (1.65f - twinkle).coerceIn(0f, 1f)),
             radius = w * 0.024f,
             center = Offset(w * 0.82f, h * 0.22f + bob * 0.6f),
         )
