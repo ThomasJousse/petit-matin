@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,27 +31,20 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -61,8 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.CompletionLogWithSteps
 import com.petitmatin.app.data.local.CompletionStepLogEntity
-import com.petitmatin.app.history.ActionHistoryStat
-import com.petitmatin.app.history.HistoryStatsCalculator
 import com.petitmatin.app.util.TimeFormatters
 import java.time.Instant
 import java.time.LocalDate
@@ -76,27 +65,11 @@ fun HistoryScreen(
     allLogs: List<CompletionLogWithSteps>,
     modifier: Modifier = Modifier,
 ) {
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = Calendrier, 1 = Par action
     var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
-    var onlySkippedFilter by remember { mutableStateOf(false) }
-    var selectedRoutineFilter by remember { mutableStateOf<String?>(null) }
 
     val logsByDate = remember(allLogs) {
         allLogs.groupBy { it.log.completedDate }
-    }
-
-    val distinctRoutineNames = remember(allLogs) {
-        allLogs.map { it.log.routineName }.distinct()
-    }
-
-    val filteredLogsForStats = remember(allLogs, selectedRoutineFilter) {
-        if (selectedRoutineFilter == null) allLogs
-        else allLogs.filter { it.log.routineName == selectedRoutineFilter }
-    }
-
-    val actionStats = remember(filteredLogsForStats) {
-        HistoryStatsCalculator.computeActionStats(filteredLogsForStats)
     }
 
     val monthPrefix = remember(displayedMonth) {
@@ -140,173 +113,54 @@ fun HistoryScreen(
             }
         }
 
-        // View switcher: Calendrier vs Par action
+        // Monthly calendar card
         item {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                ) {
-                    Text("Calendrier")
-                }
-                SegmentedButton(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                ) {
-                    Text("Par action")
-                }
-            }
+            MonthlyCalendarCard(
+                displayedMonth = displayedMonth,
+                monthTitle = monthTitle,
+                selectedDate = selectedDate,
+                logsByDate = logsByDate,
+                onPreviousMonth = { displayedMonth = displayedMonth.minusMonths(1) },
+                onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
+                onSelectDate = { selectedDate = it },
+            )
         }
 
-        if (selectedTab == 0) {
-            // Monthly calendar card
-            item {
-                MonthlyCalendarCard(
-                    displayedMonth = displayedMonth,
-                    monthTitle = monthTitle,
-                    selectedDate = selectedDate,
-                    logsByDate = logsByDate,
-                    onPreviousMonth = { displayedMonth = displayedMonth.minusMonths(1) },
-                    onNextMonth = { displayedMonth = displayedMonth.plusMonths(1) },
-                    onSelectDate = { selectedDate = it },
-                )
+        // Selected day header
+        item {
+            val formattedDay = remember(selectedDate) {
+                selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
+                    .replaceFirstChar { it.titlecase(Locale.FRANCE) }
             }
+            Text(
+                text = formattedDay,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
 
-            // Selected day header
+        if (selectedDayLogs.isEmpty()) {
             item {
-                val formattedDay = remember(selectedDate) {
-                    selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
-                        .replaceFirstChar { it.titlecase(Locale.FRANCE) }
-                }
-                Text(
-                    text = formattedDay,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-
-            if (selectedDayLogs.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    ) {
-                        Text(
-                            text = "Aucune routine enregistrée ce jour-là — et c'est très bien aussi ☁️",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        )
-                    }
-                }
-            } else {
-                itemsIndexed(selectedDayLogs, key = { _, item -> item.log.id }) { idx, logWithSteps ->
-                    RoutineHistoryDetailCard(
-                        logWithSteps = logWithSteps,
-                        initiallyExpanded = idx == 0,
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                ) {
+                    Text(
+                        text = "Aucune routine enregistrée ce jour-là — et c'est très bien aussi ☁️",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
                     )
                 }
             }
         } else {
-            // Per-action tracking tab
-            val frequentlySkippedCount = actionStats.count { it.isFrequentlySkipped }
-            val displayedStats = if (onlySkippedFilter) {
-                actionStats.filter { it.skippedCount > 0 }
-            } else {
-                actionStats
-            }
-
-            if (distinctRoutineNames.size > 1) {
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = selectedRoutineFilter == null,
-                                onClick = { selectedRoutineFilter = null },
-                                label = { Text("Toutes les routines") },
-                            )
-                        }
-                        items(distinctRoutineNames) { routineName ->
-                            FilterChip(
-                                selected = selectedRoutineFilter == routineName,
-                                onClick = { selectedRoutineFilter = routineName },
-                                label = { Text(routineName) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FilterChip(
-                        selected = !onlySkippedFilter,
-                        onClick = { onlySkippedFilter = false },
-                        label = { Text("Toutes (${actionStats.size})") },
-                    )
-                    FilterChip(
-                        selected = onlySkippedFilter,
-                        onClick = { onlySkippedFilter = true },
-                        label = { Text("Passées (${actionStats.count { it.skippedCount > 0 }})") },
-                    )
-                }
-            }
-
-            if (frequentlySkippedCount > 0 && !onlySkippedFilter) {
-                item {
-                    val insightText = if (frequentlySkippedCount == 1) {
-                        "💡 1 étape a tendance à être passée. N'hésite pas à la raccourcir, la déplacer ou la retirer pour que ta routine reste fluide et agréable."
-                    } else {
-                        "💡 $frequentlySkippedCount étapes ont tendance à être passées. N'hésite pas à les raccourcir, les déplacer ou les retirer pour que ta routine reste fluide et agréable."
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)),
-                    ) {
-                        Text(
-                            text = insightText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                        )
-                    }
-                }
-            }
-
-            if (displayedStats.isEmpty()) {
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    ) {
-                        Text(
-                            text = if (actionStats.isEmpty()) {
-                                "Termine une première routine pour voir ici le détail de chaque action (faites ou passées) ✨"
-                            } else {
-                                "Aucune action passée pour l'instant — belle régularité douce 🌿"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(18.dp),
-                        )
-                    }
-                }
-            } else {
-                items(displayedStats, key = { it.title }) { stat ->
-                    ActionStatCard(stat = stat)
-                }
+            itemsIndexed(selectedDayLogs, key = { _, item -> item.log.id }) { idx, logWithSteps ->
+                RoutineHistoryDetailCard(
+                    logWithSteps = logWithSteps,
+                    initiallyExpanded = idx == 0,
+                )
             }
         }
 
@@ -613,86 +467,6 @@ private fun StepOutcomeRow(step: CompletionStepLogEntity) {
                     },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ActionStatCard(stat: ActionHistoryStat) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stat.emoji, style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stat.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = buildString {
-                            append("Faite ${stat.completedCount}×")
-                            if (stat.skippedCount > 0) {
-                                append(" • Passée ${stat.skippedCount}×")
-                            }
-                            if (stat.completedCount > 0 && stat.averageActualSeconds > 0) {
-                                append(" • Moy. ${TimeFormatters.formatDurationShort(stat.averageActualSeconds)}")
-                            }
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (stat.isFrequentlySkipped) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer,
-                    ) {
-                        Text(
-                            text = "Souvent passée",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "${stat.completionPercent} %",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { stat.completionRate },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp),
-                color = if (stat.isFrequentlySkipped) {
-                    MaterialTheme.colorScheme.tertiary
-                } else {
-                    MaterialTheme.colorScheme.secondary
-                },
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                strokeCap = StrokeCap.Round,
-            )
         }
     }
 }

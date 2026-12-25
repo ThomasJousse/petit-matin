@@ -3,6 +3,7 @@ package com.petitmatin.app.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,8 +31,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -61,7 +62,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,8 +73,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineMoment
@@ -105,6 +113,18 @@ fun RoutineEditorScreen(
 
     val routine = routineWithActions.routine
     val actions = routineWithActions.sortedActions
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+
+    var localActions by remember { mutableStateOf(actions) }
+    var draggedActionId by remember { mutableStateOf<Long?>(null) }
+    var draggedOffsetY by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(actions, draggedActionId) {
+        if (draggedActionId == null) {
+            localActions = actions
+        }
+    }
 
     var showAddSheet by remember { mutableStateOf(false) }
     var editingAction by remember { mutableStateOf<RoutineActionEntity?>(null) }
@@ -182,6 +202,7 @@ fun RoutineEditorScreen(
         },
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -290,14 +311,28 @@ fun RoutineEditorScreen(
 
             // Actions list header
             item {
-                Text(
-                    text = "Étapes de la routine",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Étapes de la routine",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (localActions.size > 1) {
+                        Text(
+                            text = "Glisser ☰ pour ordonner",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
 
-            if (actions.isEmpty()) {
+            if (localActions.isEmpty()) {
                 item {
                     Surface(
                         onClick = { showAddSheet = true },
@@ -326,24 +361,64 @@ fun RoutineEditorScreen(
                     }
                 }
             } else {
-                itemsIndexed(actions, key = { _, a -> a.id }) { index, action ->
+                itemsIndexed(localActions, key = { _, a -> a.id }) { _, action ->
+                    val isDragging = draggedActionId == action.id
                     ActionEditorRow(
                         action = action,
-                        canMoveUp = index > 0,
-                        canMoveDown = index < actions.lastIndex,
-                        onMoveUp = {
-                            val mutable = actions.toMutableList()
-                            val temp = mutable[index - 1]
-                            mutable[index - 1] = mutable[index]
-                            mutable[index] = temp
-                            onReorderActions(mutable)
+                        isDragging = isDragging,
+                        dragOffsetY = if (isDragging) draggedOffsetY else 0f,
+                        onDragStart = {
+                            draggedActionId = action.id
+                            draggedOffsetY = 0f
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         },
-                        onMoveDown = {
-                            val mutable = actions.toMutableList()
-                            val temp = mutable[index + 1]
-                            mutable[index + 1] = mutable[index]
-                            mutable[index] = temp
-                            onReorderActions(mutable)
+                        onDragDelta = { deltaY ->
+                            if (draggedActionId != action.id) return@ActionEditorRow
+                            draggedOffsetY += deltaY
+
+                            val currentIdx = localActions.indexOfFirst { it.id == action.id }
+                            if (currentIdx == -1) return@ActionEditorRow
+
+                            val visible = listState.layoutInfo.visibleItemsInfo
+                            val currentInfo = visible.firstOrNull { it.key == action.id } ?: return@ActionEditorRow
+                            val currentCenter = currentInfo.offset + currentInfo.size / 2f + draggedOffsetY
+
+                            // Check swap with previous item
+                            if (currentIdx > 0) {
+                                val prevAction = localActions[currentIdx - 1]
+                                val prevInfo = visible.firstOrNull { it.key == prevAction.id }
+                                if (prevInfo != null && currentCenter < prevInfo.offset + prevInfo.size / 2f) {
+                                    val mutable = localActions.toMutableList()
+                                    mutable.removeAt(currentIdx)
+                                    mutable.add(currentIdx - 1, action)
+                                    localActions = mutable
+                                    draggedOffsetY += (currentInfo.offset - prevInfo.offset)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    return@ActionEditorRow
+                                }
+                            }
+
+                            // Check swap with next item
+                            if (currentIdx < localActions.lastIndex) {
+                                val nextAction = localActions[currentIdx + 1]
+                                val nextInfo = visible.firstOrNull { it.key == nextAction.id }
+                                if (nextInfo != null && currentCenter > nextInfo.offset + nextInfo.size / 2f) {
+                                    val mutable = localActions.toMutableList()
+                                    mutable.removeAt(currentIdx)
+                                    mutable.add(currentIdx + 1, action)
+                                    localActions = mutable
+                                    draggedOffsetY -= (nextInfo.offset - currentInfo.offset)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            if (draggedActionId == action.id) {
+                                val finalOrder = localActions
+                                draggedActionId = null
+                                draggedOffsetY = 0f
+                                onReorderActions(finalOrder)
+                            }
                         },
                         onToggleEnabled = { enabled ->
                             onUpdateAction(action.copy(isEnabled = enabled))
@@ -565,54 +640,80 @@ private fun ReminderConfigCard(
 @Composable
 private fun ActionEditorRow(
     action: RoutineActionEntity,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
+    isDragging: Boolean,
+    dragOffsetY: Float,
+    onDragStart: () -> Unit,
+    onDragDelta: (Float) -> Unit,
+    onDragEnd: () -> Unit,
     onToggleEnabled: (Boolean) -> Unit,
     onClick: () -> Unit,
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .zIndex(if (isDragging) 1f else 0f)
+            .graphicsLayer {
+                translationY = dragOffsetY
+                val scale = if (isDragging) 1.02f else 1f
+                scaleX = scale
+                scaleY = scale
+            }
             .alpha(if (action.isEnabled) 1f else 0.55f)
-            .clickable(onClick = onClick),
+            .clickable(enabled = !isDragging, onClick = onClick),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDragging) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+        border = BorderStroke(
+            width = if (isDragging) 1.5.dp else 1.dp,
+            color = if (isDragging) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (isDragging) 8.dp else 0.dp,
+        ),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(start = 4.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = canMoveUp,
-                    modifier = Modifier.size(26.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowUp,
-                        contentDescription = "Monter",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = canMoveDown,
-                    modifier = Modifier.size(26.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Descendre",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
+            Box(
+                modifier = Modifier
+                    .size(width = 40.dp, height = 48.dp)
+                    .pointerInput(action.id) {
+                        detectDragGestures(
+                            onDragStart = { onDragStart() },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                onDragDelta(dragAmount.y)
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.DragHandle,
+                    contentDescription = "Déplacer l'étape",
+                    tint = if (isDragging) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    },
+                )
             }
 
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(4.dp))
 
             Box(
                 modifier = Modifier

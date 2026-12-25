@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.Badge
@@ -41,6 +42,7 @@ import androidx.navigation.navArgument
 import com.petitmatin.app.PetitMatinApplication
 import com.petitmatin.app.data.preferences.UserPreferences
 import com.petitmatin.app.timer.StepStatus
+import com.petitmatin.app.ui.screens.HabitsScreen
 import com.petitmatin.app.ui.screens.HistoryScreen
 import com.petitmatin.app.ui.screens.HomeScreen
 import com.petitmatin.app.ui.screens.OnboardingScreen
@@ -54,6 +56,7 @@ import kotlinx.coroutines.launch
 private object Routes {
     const val HOME = "home"
     const val HISTORY = "history"
+    const val HABITS = "habits"
     const val SETTINGS = "settings"
     const val PLAYER = "player"
     const val EDITOR = "editor/{routineId}"
@@ -163,7 +166,7 @@ fun PetitMatinApp(
             }
         }
 
-        val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.HISTORY, Routes.SETTINGS)
+        val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.HISTORY, Routes.HABITS, Routes.SETTINGS)
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -193,8 +196,19 @@ fun PetitMatinApp(
                                     launchSingleTop = true
                                 }
                             },
-                            icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                            icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
                             label = { Text("Historique") },
+                        )
+                        NavigationBarItem(
+                            selected = currentRoute == Routes.HABITS,
+                            onClick = {
+                                navController.navigate(Routes.HABITS) {
+                                    popUpTo(Routes.HOME) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            },
+                            icon = { Icon(Icons.Rounded.AutoGraph, contentDescription = null) },
+                            label = { Text("Habitudes") },
                         )
                         NavigationBarItem(
                             selected = currentRoute == Routes.SETTINGS,
@@ -265,6 +279,10 @@ fun PetitMatinApp(
 
                 composable(Routes.HISTORY) {
                     HistoryScreen(allLogs = allLogs)
+                }
+
+                composable(Routes.HABITS) {
+                    HabitsScreen(allLogs = allLogs)
                 }
 
                 composable(Routes.SETTINGS) {
