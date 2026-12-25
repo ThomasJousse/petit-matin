@@ -61,6 +61,42 @@ data class CompletionLogEntity(
     val totalStepsCount: Int,
 )
 
+@Entity(
+    tableName = "completion_step_logs",
+    foreignKeys = [
+        ForeignKey(
+            entity = CompletionLogEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["completionLogId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["completionLogId"])],
+)
+data class CompletionStepLogEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val completionLogId: Long,
+    val actionTitle: String,
+    val actionEmoji: String,
+    val plannedDurationSeconds: Int,
+    val actualDurationSeconds: Int,
+    val wasSkipped: Boolean,
+    val stepOrder: Int,
+)
+
+data class CompletionLogWithSteps(
+    @Embedded val log: CompletionLogEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "completionLogId",
+    )
+    val steps: List<CompletionStepLogEntity>,
+) {
+    val sortedSteps: List<CompletionStepLogEntity>
+        get() = steps.sortedBy { it.stepOrder }
+}
+
 data class RoutineWithActions(
     @Embedded val routine: RoutineEntity,
     @Relation(

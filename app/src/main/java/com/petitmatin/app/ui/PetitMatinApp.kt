@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -46,6 +48,7 @@ import com.petitmatin.app.ui.screens.RoutineEditorScreen
 import com.petitmatin.app.ui.screens.RoutinePlayerScreen
 import com.petitmatin.app.ui.screens.SettingsScreen
 import com.petitmatin.app.ui.theme.PetitMatinTheme
+import com.petitmatin.app.update.UpdateState
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -69,7 +72,7 @@ fun PetitMatinApp(
 
     val prefsState by app.preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
     val routinesFlow = remember { app.routineRepository.observeRoutines() }
-    val allLogsFlow = remember { app.routineRepository.observeAllLogs() }
+    val allLogsFlow = remember { app.routineRepository.observeAllLogsWithSteps() }
     val routines by routinesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val allLogs by allLogsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val timerState by app.timerController.state.collectAsStateWithLifecycle()
@@ -180,6 +183,8 @@ fun PetitMatinApp(
                             icon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
                             label = { Text("Matin") },
                         )
+                        val hasUpdateNotice = updateState is UpdateState.Available ||
+                            updateState is UpdateState.ReadyToInstall
                         NavigationBarItem(
                             selected = currentRoute == Routes.HISTORY,
                             onClick = {
@@ -188,8 +193,8 @@ fun PetitMatinApp(
                                     launchSingleTop = true
                                 }
                             },
-                            icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
-                            label = { Text("Calendrier") },
+                            icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                            label = { Text("Historique") },
                         )
                         NavigationBarItem(
                             selected = currentRoute == Routes.SETTINGS,
@@ -199,7 +204,17 @@ fun PetitMatinApp(
                                     launchSingleTop = true
                                 }
                             },
-                            icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            icon = {
+                                BadgedBox(
+                                    badge = {
+                                        if (hasUpdateNotice) {
+                                            Badge(containerColor = MaterialTheme.colorScheme.primary)
+                                        }
+                                    },
+                                ) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = null)
+                                }
+                            },
                             label = { Text("Réglages") },
                         )
                     }
@@ -274,6 +289,9 @@ fun PetitMatinApp(
                         onCheckForUpdates = { app.appUpdateManager.checkForUpdates() },
                         onDownloadUpdate = { update -> app.appUpdateManager.downloadAndInstall(update) },
                         onInstallReadyUpdate = { app.appUpdateManager.retryInstallIfReady() },
+                        onSubmitFeedback = { category, message ->
+                            app.feedbackClient.sendFeedback(category, message)
+                        },
                     )
                 }
 

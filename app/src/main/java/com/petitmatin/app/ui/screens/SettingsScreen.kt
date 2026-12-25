@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
@@ -36,6 +37,10 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -45,6 +50,9 @@ import com.petitmatin.app.BuildConfig
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 import com.petitmatin.app.data.preferences.UserPreferences
+import com.petitmatin.app.feedback.FeedbackCategory
+import com.petitmatin.app.feedback.FeedbackSubmitResult
+import com.petitmatin.app.ui.components.FeedbackBottomSheet
 import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdateState
 import kotlin.math.roundToInt
@@ -61,8 +69,11 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AvailableUpdate) -> Unit,
     onInstallReadyUpdate: () -> Unit,
+    onSubmitFeedback: suspend (FeedbackCategory, String) -> FeedbackSubmitResult,
     modifier: Modifier = Modifier,
 ) {
+    var showFeedbackSheet by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
@@ -314,6 +325,27 @@ fun SettingsScreen(
             }
         }
 
+        // Feedback section
+        item {
+            SettingsCard(title = "Une idée ou un petit souci ?") {
+                Text(
+                    text = "Partage une suggestion ou signale un détail qui gêne pour faire évoluer l'application.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = { showFeedbackSheet = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Icon(Icons.Rounded.ChatBubbleOutline, null, Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Envoyer un retour")
+                }
+            }
+        }
+
         // Cute about card
         item {
             Card(
@@ -337,6 +369,13 @@ fun SettingsScreen(
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    if (showFeedbackSheet) {
+        FeedbackBottomSheet(
+            onDismiss = { showFeedbackSheet = false },
+            onSubmit = onSubmitFeedback,
+        )
     }
 }
 

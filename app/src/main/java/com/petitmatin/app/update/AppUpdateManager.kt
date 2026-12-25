@@ -2,9 +2,9 @@ package com.petitmatin.app.update
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.petitmatin.app.BuildConfig
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
@@ -31,7 +31,7 @@ class AppUpdateManager(
         private const val GITHUB_REPO = "petit-matin"
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-        private const val AUTO_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000L // 12 heures
+        private const val AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000L // 30 minutes
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
     }
@@ -115,7 +115,7 @@ class AppUpdateManager(
 
     fun openReleasePage(url: String) {
         runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             appContext.startActivity(intent)
@@ -235,7 +235,7 @@ class AppUpdateManager(
             runCatching {
                 val settingsIntent = Intent(
                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:${appContext.packageName}"),
+                    "package:${appContext.packageName}".toUri(),
                 ).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }

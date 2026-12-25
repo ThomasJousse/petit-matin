@@ -92,6 +92,9 @@ class TimerStateReducerTest {
         val completedLast = TimerStateReducer.advanceStep(skipped.state, skipped = false)
         assertTrue(completedLast.routineCompletedNow)
         assertEquals(1, completedLast.state.completedStepsCount)
+        assertEquals(2, completedLast.state.recordedSteps.size)
+        assertTrue(completedLast.state.recordedSteps[0].wasSkipped)
+        assertFalse(completedLast.state.recordedSteps[1].wasSkipped)
     }
 
     @Test

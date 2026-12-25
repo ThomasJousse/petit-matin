@@ -147,6 +147,7 @@ class RoutineTimerController(
                 totalDurationSeconds = completedState.totalElapsedSeconds.coerceAtLeast(1),
                 completedStepsCount = completedState.completedStepsCount,
                 totalStepsCount = completedState.steps.size,
+                stepOutcomes = completedState.recordedSteps,
             )
         }
     }

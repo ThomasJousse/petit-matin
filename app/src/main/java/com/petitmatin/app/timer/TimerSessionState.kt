@@ -10,6 +10,14 @@ data class TimerStep(
     val note: String,
 )
 
+data class StepOutcome(
+    val actionTitle: String,
+    val actionEmoji: String,
+    val plannedDurationSeconds: Int,
+    val actualDurationSeconds: Int,
+    val wasSkipped: Boolean,
+)
+
 enum class StepStatus {
     IDLE,
     RUNNING,
@@ -25,10 +33,12 @@ data class TimerSessionState(
     val steps: List<TimerStep> = emptyList(),
     val currentIndex: Int = 0,
     val currentStepDurationSeconds: Int = 0,
+    val currentStepElapsedSeconds: Int = 0,
     val remainingSeconds: Int = 0,
     val overtimeSeconds: Int = 0,
     val totalElapsedSeconds: Int = 0,
     val completedStepsCount: Int = 0,
+    val recordedSteps: List<StepOutcome> = emptyList(),
     val status: StepStatus = StepStatus.IDLE,
     val autoAdvance: Boolean = false,
 ) {
@@ -106,10 +116,12 @@ object TimerStateReducer {
             steps = steps,
             currentIndex = 0,
             currentStepDurationSeconds = first.plannedDurationSeconds,
+            currentStepElapsedSeconds = 0,
             remainingSeconds = first.plannedDurationSeconds,
             overtimeSeconds = 0,
             totalElapsedSeconds = 0,
             completedStepsCount = 0,
+            recordedSteps = emptyList(),
             status = StepStatus.RUNNING,
             autoAdvance = autoAdvance,
         )
@@ -149,25 +161,42 @@ object TimerStateReducer {
         return when (state.status) {
             StepStatus.RUNNING -> {
                 val newElapsed = state.totalElapsedSeconds + 1
+                val newStepElapsed = state.currentStepElapsedSeconds + 1
                 val newRemaining = (state.remainingSeconds - 1).coerceAtLeast(0)
                 if (newRemaining > 0) {
                     TimerTransition(
                         state = state.copy(
                             remainingSeconds = newRemaining,
+                            currentStepElapsedSeconds = newStepElapsed,
                             totalElapsedSeconds = newElapsed,
                         ),
                     )
                 } else {
                     // Step just hit 0
                     if (state.autoAdvance) {
+                        val currentStep = state.currentStep
+                        val updatedOutcomes = if (currentStep != null) {
+                            state.recordedSteps + StepOutcome(
+                                actionTitle = currentStep.title,
+                                actionEmoji = currentStep.emoji,
+                                plannedDurationSeconds = currentStep.plannedDurationSeconds,
+                                actualDurationSeconds = newStepElapsed,
+                                wasSkipped = false,
+                            )
+                        } else {
+                            state.recordedSteps
+                        }
+
                         val nextIdx = state.currentIndex + 1
                         val newCompleted = state.completedStepsCount + 1
                         if (nextIdx >= state.steps.size) {
                             TimerTransition(
                                 state = state.copy(
                                     remainingSeconds = 0,
+                                    currentStepElapsedSeconds = newStepElapsed,
                                     totalElapsedSeconds = newElapsed,
                                     completedStepsCount = newCompleted,
+                                    recordedSteps = updatedOutcomes,
                                     status = StepStatus.COMPLETED,
                                 ),
                                 stepFinishedChime = true,
@@ -179,10 +208,12 @@ object TimerStateReducer {
                                 state = state.copy(
                                     currentIndex = nextIdx,
                                     currentStepDurationSeconds = nextStep.plannedDurationSeconds,
+                                    currentStepElapsedSeconds = 0,
                                     remainingSeconds = nextStep.plannedDurationSeconds,
                                     overtimeSeconds = 0,
                                     totalElapsedSeconds = newElapsed,
                                     completedStepsCount = newCompleted,
+                                    recordedSteps = updatedOutcomes,
                                     status = StepStatus.RUNNING,
                                 ),
                                 stepFinishedChime = true,
@@ -193,6 +224,7 @@ object TimerStateReducer {
                             state = state.copy(
                                 remainingSeconds = 0,
                                 overtimeSeconds = 0,
+                                currentStepElapsedSeconds = newStepElapsed,
                                 totalElapsedSeconds = newElapsed,
                                 status = StepStatus.WAITING_NEXT,
                             ),
@@ -206,6 +238,7 @@ object TimerStateReducer {
                 TimerTransition(
                     state = state.copy(
                         overtimeSeconds = state.overtimeSeconds + 1,
+                        currentStepElapsedSeconds = state.currentStepElapsedSeconds + 1,
                         totalElapsedSeconds = state.totalElapsedSeconds + 1,
                     ),
                 )
@@ -244,6 +277,19 @@ object TimerStateReducer {
 
     fun advanceStep(state: TimerSessionState, skipped: Boolean): TimerTransition {
         if (!state.isActive) return TimerTransition(state)
+        val currentStep = state.currentStep
+        val updatedOutcomes = if (currentStep != null) {
+            state.recordedSteps + StepOutcome(
+                actionTitle = currentStep.title,
+                actionEmoji = currentStep.emoji,
+                plannedDurationSeconds = currentStep.plannedDurationSeconds,
+                actualDurationSeconds = state.currentStepElapsedSeconds,
+                wasSkipped = skipped,
+            )
+        } else {
+            state.recordedSteps
+        }
+
         val newCompleted = if (skipped) state.completedStepsCount else state.completedStepsCount + 1
         val nextIdx = state.currentIndex + 1
         return if (nextIdx >= state.steps.size) {
@@ -252,6 +298,7 @@ object TimerStateReducer {
                     remainingSeconds = 0,
                     overtimeSeconds = 0,
                     completedStepsCount = newCompleted,
+                    recordedSteps = updatedOutcomes,
                     status = StepStatus.COMPLETED,
                 ),
                 routineCompletedNow = true,
@@ -262,9 +309,11 @@ object TimerStateReducer {
                 state = state.copy(
                     currentIndex = nextIdx,
                     currentStepDurationSeconds = nextStep.plannedDurationSeconds,
+                    currentStepElapsedSeconds = 0,
                     remainingSeconds = nextStep.plannedDurationSeconds,
                     overtimeSeconds = 0,
                     completedStepsCount = newCompleted,
+                    recordedSteps = updatedOutcomes,
                     status = StepStatus.RUNNING,
                 ),
             )

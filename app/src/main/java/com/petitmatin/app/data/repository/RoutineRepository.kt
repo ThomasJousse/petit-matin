@@ -2,12 +2,15 @@ package com.petitmatin.app.data.repository
 
 import com.petitmatin.app.data.local.CompletionDao
 import com.petitmatin.app.data.local.CompletionLogEntity
+import com.petitmatin.app.data.local.CompletionLogWithSteps
+import com.petitmatin.app.data.local.CompletionStepLogEntity
 import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineDao
 import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.CatalogAction
+import com.petitmatin.app.timer.StepOutcome
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -33,6 +36,9 @@ class RoutineRepository(
 
     fun observeAllLogs(): Flow<List<CompletionLogEntity>> =
         completionDao.observeAllLogs()
+
+    fun observeAllLogsWithSteps(): Flow<List<CompletionLogWithSteps>> =
+        completionDao.observeAllLogsWithSteps()
 
     suspend fun seedFromOnboarding(selectedActions: List<CatalogAction>) {
         if (routineDao.getRoutineCount() > 0) return
@@ -174,20 +180,31 @@ class RoutineRepository(
         totalDurationSeconds: Int,
         completedStepsCount: Int,
         totalStepsCount: Int,
+        stepOutcomes: List<StepOutcome> = emptyList(),
         date: LocalDate = LocalDate.now(),
         completedAtMillis: Long = System.currentTimeMillis(),
     ) {
-        completionDao.insertLog(
-            CompletionLogEntity(
-                routineId = routineId,
-                routineName = routineName,
-                routineEmoji = routineEmoji,
-                completedDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                completedAtMillis = completedAtMillis,
-                totalDurationSeconds = totalDurationSeconds,
-                completedStepsCount = completedStepsCount,
-                totalStepsCount = totalStepsCount,
-            ),
+        val log = CompletionLogEntity(
+            routineId = routineId,
+            routineName = routineName,
+            routineEmoji = routineEmoji,
+            completedDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
+            completedAtMillis = completedAtMillis,
+            totalDurationSeconds = totalDurationSeconds,
+            completedStepsCount = completedStepsCount,
+            totalStepsCount = totalStepsCount,
         )
+        val stepEntities = stepOutcomes.mapIndexed { index, outcome ->
+            CompletionStepLogEntity(
+                completionLogId = 0L,
+                actionTitle = outcome.actionTitle,
+                actionEmoji = outcome.actionEmoji,
+                plannedDurationSeconds = outcome.plannedDurationSeconds,
+                actualDurationSeconds = outcome.actualDurationSeconds,
+                wasSkipped = outcome.wasSkipped,
+                stepOrder = index,
+            )
+        }
+        completionDao.insertLogWithSteps(log, stepEntities)
     }
 }

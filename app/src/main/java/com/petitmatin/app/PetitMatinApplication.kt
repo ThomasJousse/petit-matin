@@ -4,6 +4,7 @@ import android.app.Application
 import com.petitmatin.app.data.local.PetitMatinDatabase
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
 import com.petitmatin.app.data.repository.RoutineRepository
+import com.petitmatin.app.feedback.FeedbackClient
 import com.petitmatin.app.reminder.ReminderScheduler
 import com.petitmatin.app.timer.ChimePlayer
 import com.petitmatin.app.timer.NotificationHelper
@@ -32,6 +33,9 @@ class PetitMatinApplication : Application() {
     lateinit var appUpdateManager: AppUpdateManager
         private set
 
+    lateinit var feedbackClient: FeedbackClient
+        private set
+
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
@@ -53,5 +57,6 @@ class PetitMatinApplication : Application() {
             appContext = this,
             preferencesRepository = preferencesRepository,
         )
+        feedbackClient = FeedbackClient()
     }
 }

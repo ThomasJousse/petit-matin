@@ -22,6 +22,9 @@ val releaseKeyAlias = System.getenv("KEY_ALIAS")
     ?: keystoreProps.getProperty("keyAlias")
 val releaseKeyPassword = System.getenv("KEY_PASSWORD")
     ?: keystoreProps.getProperty("keyPassword")
+val feedbackEndpointUrl = (System.getenv("FEEDBACK_ENDPOINT_URL")
+    ?: keystoreProps.getProperty("feedbackEndpointUrl")
+    ?: "").trim()
 val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
     !releaseStorePassword.isNullOrBlank() &&
     !releaseKeyAlias.isNullOrBlank() &&
@@ -36,8 +39,14 @@ android {
         applicationId = "com.petitmatin.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
+
+        buildConfigField(
+            "String",
+            "FEEDBACK_ENDPOINT_URL",
+            "\"${feedbackEndpointUrl.replace("\"", "\\\"")}\"",
+        )
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

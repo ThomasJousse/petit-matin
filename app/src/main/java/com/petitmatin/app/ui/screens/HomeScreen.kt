@@ -127,43 +127,58 @@ fun HomeScreen(
             }
         }
 
-        // Gentle update banner when a newer release is available
-        val availableUpdate = (updateState as? UpdateState.Available)?.update
-        if (availableUpdate != null && !updateBannerDismissed) {
+        // Gentle update banner when a newer release is available, downloading, or ready to install
+        val bannerUpdate = when (updateState) {
+            is UpdateState.Available -> updateState.update
+            is UpdateState.Downloading -> updateState.update
+            is UpdateState.ReadyToInstall -> updateState.update
+            else -> null
+        }
+        if (bannerUpdate != null && (!updateBannerDismissed || updateState is UpdateState.Downloading || updateState is UpdateState.ReadyToInstall)) {
             item {
+                val subtitle = when (updateState) {
+                    is UpdateState.Downloading -> {
+                        val pct = updateState.progress?.let { " (${(it * 100).toInt()} %)" } ?: ""
+                        "Téléchargement en cours…$pct"
+                    }
+                    is UpdateState.ReadyToInstall -> "Téléchargée — touche pour installer"
+                    else -> "Une nouvelle version est disponible • Touche pour mettre à jour"
+                }
                 Surface(
                     onClick = onOpenUpdateSettings,
                     shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.tertiaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("✨", style = MaterialTheme.typography.titleLarge)
                         Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Mise à jour v${availableUpdate.versionName} disponible",
+                                text = "Mise à jour v${bannerUpdate.versionName} disponible",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                             Text(
-                                text = "Touche pour l'installer facilement",
+                                text = subtitle,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                             )
                         }
-                        IconButton(onClick = onDismissUpdateBanner) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Masquer",
-                                modifier = Modifier.size(18.dp),
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            )
+                        if (updateState is UpdateState.Available) {
+                            IconButton(onClick = onDismissUpdateBanner) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Masquer",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                            }
                         }
                     }
                 }
