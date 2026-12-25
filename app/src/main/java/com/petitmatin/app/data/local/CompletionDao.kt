@@ -35,6 +35,29 @@ interface CompletionDao {
     )
     suspend fun renameStepLogParentTitles(oldTitle: String, newTitle: String)
 
+    @Query("UPDATE completion_step_logs SET wasSkipped = :wasSkipped WHERE id = :stepLogId")
+    suspend fun setStepSkipped(stepLogId: Long, wasSkipped: Boolean)
+
+    @Query(
+        "SELECT COUNT(*) FROM completion_step_logs WHERE completionLogId = :logId AND isSubAction = 0 AND wasSkipped = 0",
+    )
+    suspend fun countCompletedMainSteps(logId: Long): Int
+
+    @Query("UPDATE completion_logs SET completedStepsCount = :completedStepsCount WHERE id = :logId")
+    suspend fun updateCompletedStepsCount(logId: Long, completedStepsCount: Int)
+
+    @Query("DELETE FROM completion_logs WHERE id = :logId")
+    suspend fun deleteLogById(logId: Long)
+
+    @Transaction
+    suspend fun toggleStepSkippedAndRecount(step: CompletionStepLogEntity) {
+        setStepSkipped(step.id, !step.wasSkipped)
+        if (!step.isSubAction) {
+            val completedCount = countCompletedMainSteps(step.completionLogId)
+            updateCompletedStepsCount(step.completionLogId, completedCount)
+        }
+    }
+
     @Transaction
     suspend fun insertLogWithSteps(
         log: CompletionLogEntity,

@@ -82,19 +82,46 @@ class CustomActionSyncTest {
     }
 
     private class FakeCompletionDao : CompletionDao {
+        val logs = mutableListOf<CompletionLogEntity>()
+        val stepLogs = mutableListOf<CompletionStepLogEntity>()
         val renamedStepLogs = mutableListOf<Triple<String, String, String>>()
         val renamedParentTitles = mutableListOf<Pair<String, String>>()
+        private var nextLogId = 1L
+        private var nextStepId = 1L
 
         override fun observeLogsForMonth(yearMonthPrefix: String): Flow<List<CompletionLogEntity>> = MutableStateFlow(emptyList())
         override fun observeAllLogs(): Flow<List<CompletionLogEntity>> = MutableStateFlow(emptyList())
         override fun observeAllLogsWithSteps(): Flow<List<CompletionLogWithSteps>> = MutableStateFlow(emptyList())
-        override suspend fun insertLog(log: CompletionLogEntity): Long = 1L
-        override suspend fun insertStepLogs(steps: List<CompletionStepLogEntity>) {}
+        override suspend fun insertLog(log: CompletionLogEntity): Long {
+            val id = if (log.id == 0L) nextLogId++ else log.id
+            logs.add(log.copy(id = id))
+            return id
+        }
+        override suspend fun insertStepLogs(steps: List<CompletionStepLogEntity>) {
+            steps.forEach { step ->
+                val id = if (step.id == 0L) nextStepId++ else step.id
+                stepLogs.add(step.copy(id = id))
+            }
+        }
         override suspend fun renameStepLogsByTitle(oldTitle: String, newTitle: String, newEmoji: String) {
             renamedStepLogs.add(Triple(oldTitle, newTitle, newEmoji))
         }
         override suspend fun renameStepLogParentTitles(oldTitle: String, newTitle: String) {
             renamedParentTitles.add(oldTitle to newTitle)
+        }
+        override suspend fun setStepSkipped(stepLogId: Long, wasSkipped: Boolean) {
+            val idx = stepLogs.indexOfFirst { it.id == stepLogId }
+            if (idx >= 0) stepLogs[idx] = stepLogs[idx].copy(wasSkipped = wasSkipped)
+        }
+        override suspend fun countCompletedMainSteps(logId: Long): Int =
+            stepLogs.count { it.completionLogId == logId && !it.isSubAction && !it.wasSkipped }
+        override suspend fun updateCompletedStepsCount(logId: Long, completedStepsCount: Int) {
+            val idx = logs.indexOfFirst { it.id == logId }
+            if (idx >= 0) logs[idx] = logs[idx].copy(completedStepsCount = completedStepsCount)
+        }
+        override suspend fun deleteLogById(logId: Long) {
+            logs.removeAll { it.id == logId }
+            stepLogs.removeAll { it.completionLogId == logId }
         }
     }
 
@@ -176,5 +203,79 @@ class CustomActionSyncTest {
         // User's custom action is still preserved
         assertTrue(activeAfterUpdate.any { it.title == "Câlin au chat" })
         assertEquals(initialActiveCount, activeAfterUpdate.size) // -1 deleted +1 custom
+    }
+
+    @Test
+    fun historyStepToggleRecountsMainStepsAndDeleteRemovesSession() = runTest {
+        val completionDao = FakeCompletionDao()
+        val repo = RoutineRepository(FakeRoutineDao(), FakeCustomActionDao(), completionDao)
+
+        val logId = completionDao.insertLog(
+            CompletionLogEntity(
+                routineId = 1L,
+                routineName = "Matin doux",
+                routineEmoji = "☀️",
+                completedDate = "2026-12-25",
+                completedAtMillis = 1000L,
+                totalDurationSeconds = 600,
+                completedStepsCount = 2,
+                totalStepsCount = 2,
+            ),
+        )
+        completionDao.insertStepLogs(
+            listOf(
+                CompletionStepLogEntity(
+                    completionLogId = logId,
+                    actionTitle = "Boire un verre d'eau",
+                    actionEmoji = "💧",
+                    plannedDurationSeconds = 60,
+                    actualDurationSeconds = 60,
+                    wasSkipped = false,
+                    stepOrder = 0,
+                    isSubAction = false,
+                ),
+                CompletionStepLogEntity(
+                    completionLogId = logId,
+                    actionTitle = "Marche sur tapis",
+                    actionEmoji = "🚶‍♀️",
+                    plannedDurationSeconds = 540,
+                    actualDurationSeconds = 540,
+                    wasSkipped = false,
+                    stepOrder = 1,
+                    isSubAction = false,
+                ),
+                CompletionStepLogEntity(
+                    completionLogId = logId,
+                    actionTitle = "Lire un livre",
+                    actionEmoji = "📖",
+                    plannedDurationSeconds = 0,
+                    actualDurationSeconds = 0,
+                    wasSkipped = false,
+                    stepOrder = 2,
+                    isSubAction = true,
+                    parentActionTitle = "Marche sur tapis",
+                ),
+            ),
+        )
+
+        // Toggle main step from Fait -> Passée: completedStepsCount drops from 2 to 1
+        repo.toggleHistoryStepSkipped(completionDao.stepLogs[0])
+        assertTrue(completionDao.stepLogs[0].wasSkipped)
+        assertEquals(1, completionDao.logs.first().completedStepsCount)
+
+        // Toggle sub-action from Fait -> Passée: main completedStepsCount stays 1
+        repo.toggleHistoryStepSkipped(completionDao.stepLogs[2])
+        assertTrue(completionDao.stepLogs[2].wasSkipped)
+        assertEquals(1, completionDao.logs.first().completedStepsCount)
+
+        // Toggle main step back Passée -> Fait: completedStepsCount returns to 2
+        repo.toggleHistoryStepSkipped(completionDao.stepLogs[0])
+        assertFalse(completionDao.stepLogs[0].wasSkipped)
+        assertEquals(2, completionDao.logs.first().completedStepsCount)
+
+        // Delete session removes log and its steps
+        repo.deleteCompletionLog(logId)
+        assertTrue(completionDao.logs.isEmpty())
+        assertTrue(completionDao.stepLogs.isEmpty())
     }
 }

@@ -26,9 +26,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -37,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -63,10 +70,13 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     allLogs: List<CompletionLogWithSteps>,
+    onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
+    onDeleteLog: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+    var pendingDeleteLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
 
     val logsByDate = remember(allLogs) {
         allLogs.groupBy { it.log.completedDate }
@@ -160,11 +170,44 @@ fun HistoryScreen(
                 RoutineHistoryDetailCard(
                     logWithSteps = logWithSteps,
                     initiallyExpanded = idx == 0,
+                    onToggleStepSkipped = onToggleStepSkipped,
+                    onRequestDelete = { pendingDeleteLog = logWithSteps },
                 )
             }
         }
 
         item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    pendingDeleteLog?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteLog = null },
+            title = { Text("Supprimer cette séance ?") },
+            text = {
+                Text(
+                    "« ${target.log.routineEmoji} ${target.log.routineName} » sera retirée de ton historique et de tes statistiques d'habitudes.",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteLog(target.log.id)
+                        pendingDeleteLog = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Supprimer")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteLog = null }) {
+                    Text("Annuler")
+                }
+            },
+        )
     }
 }
 
@@ -323,6 +366,8 @@ private fun MonthlyCalendarCard(
 private fun RoutineHistoryDetailCard(
     logWithSteps: CompletionLogWithSteps,
     initiallyExpanded: Boolean,
+    onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
+    onRequestDelete: () -> Unit,
 ) {
     val log = logWithSteps.log
     val steps = logWithSteps.sortedSteps
@@ -339,7 +384,7 @@ private fun RoutineHistoryDetailCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = steps.isNotEmpty()) { expanded = !expanded },
+            .clickable { expanded = !expanded },
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -378,24 +423,54 @@ private fun RoutineHistoryDetailCard(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
-                if (steps.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
-                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Réduire" else "Voir le détail",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Réduire" else "Voir le détail",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
-            AnimatedVisibility(visible = expanded && steps.isNotEmpty()) {
+            AnimatedVisibility(visible = expanded) {
                 Column(
                     modifier = Modifier.padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    steps.forEach { step ->
-                        StepOutcomeRow(step = step)
+                    if (steps.isNotEmpty()) {
+                        Text(
+                            text = "Touche un badge Fait / Passée pour corriger",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        steps.forEach { step ->
+                            StepOutcomeRow(
+                                step = step,
+                                onToggleSkipped = { onToggleStepSkipped(step) },
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(
+                            onClick = onRequestDelete,
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Supprimer cette séance",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
                     }
                 }
             }
@@ -404,7 +479,11 @@ private fun RoutineHistoryDetailCard(
 }
 
 @Composable
-private fun StepOutcomeRow(step: CompletionStepLogEntity) {
+private fun StepOutcomeRow(
+    step: CompletionStepLogEntity,
+    onToggleSkipped: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -445,20 +524,32 @@ private fun StepOutcomeRow(step: CompletionStepLogEntity) {
         }
 
         Surface(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleSkipped()
+            },
             shape = RoundedCornerShape(10.dp),
             color = if (step.wasSkipped) {
                 MaterialTheme.colorScheme.tertiaryContainer
             } else {
                 MaterialTheme.colorScheme.secondaryContainer
             },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (step.wasSkipped) {
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                },
+            ),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = if (step.wasSkipped) Icons.Rounded.SkipNext else Icons.Rounded.Check,
-                    contentDescription = null,
+                    contentDescription = if (step.wasSkipped) "Marquer comme fait" else "Marquer comme passée",
                     modifier = Modifier.size(14.dp),
                     tint = if (step.wasSkipped) {
                         MaterialTheme.colorScheme.onTertiaryContainer

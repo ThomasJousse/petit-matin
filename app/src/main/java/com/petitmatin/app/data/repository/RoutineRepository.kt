@@ -396,4 +396,12 @@ class RoutineRepository(
         }
         completionDao.insertLogWithSteps(log, stepEntities)
     }
+
+    suspend fun toggleHistoryStepSkipped(step: CompletionStepLogEntity) {
+        completionDao.toggleStepSkippedAndRecount(step)
+    }
+
+    suspend fun deleteCompletionLog(logId: Long) {
+        completionDao.deleteLogById(logId)
+    }
 }

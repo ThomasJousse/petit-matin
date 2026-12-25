@@ -306,7 +306,15 @@ fun PetitMatinApp(
                 }
 
                 composable(Routes.HISTORY) {
-                    HistoryScreen(allLogs = allLogs)
+                    HistoryScreen(
+                        allLogs = allLogs,
+                        onToggleStepSkipped = { step ->
+                            scope.launch { app.routineRepository.toggleHistoryStepSkipped(step) }
+                        },
+                        onDeleteLog = { logId ->
+                            scope.launch { app.routineRepository.deleteCompletionLog(logId) }
+                        },
+                    )
                 }
 
                 composable(Routes.HABITS) {
