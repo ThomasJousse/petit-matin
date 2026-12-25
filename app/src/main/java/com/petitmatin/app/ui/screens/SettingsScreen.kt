@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
@@ -61,6 +62,8 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     preferences: UserPreferences,
     updateState: UpdateState,
+    libraryActionsCount: Int,
+    onOpenActionLibrary: () -> Unit,
     onSetAutoAdvance: (Boolean) -> Unit,
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSetChimeSound: (ChimeSound) -> Unit,
@@ -85,6 +88,37 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+        }
+
+        // Action library section
+        item {
+            SettingsCard(title = "Bibliothèque d'actions") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenActionLibrary)
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Gérer toutes les actions",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "$libraryActionsCount action${if (libraryActionsCount > 1) "s" else ""} • ajouter, modifier ou supprimer définitivement",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Ouvrir la bibliothèque",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
 
         // Playback section

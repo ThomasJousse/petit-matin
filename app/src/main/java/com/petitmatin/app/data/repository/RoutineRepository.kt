@@ -119,7 +119,45 @@ class RoutineRepository(
     }
 
     suspend fun deleteCustomActionFromCatalog(action: CustomActionEntity) {
-        customActionDao.delete(action)
+        if (action.sourceBuiltInId != null) {
+            // Soft-delete tombstone: ensures this built-in action NEVER reappears after an app update
+            customActionDao.update(action.copy(isDeleted = true))
+        } else {
+            customActionDao.delete(action)
+        }
+    }
+
+    /**
+     * Ensures the persistent Room Action Library contains all built-in ideas that have NOT
+     * already been added or deleted by the user. Safe to run on every app update:
+     * - Never overwrites user edits.
+     * - Never restores a deleted built-in action (thanks to isDeleted tombstone).
+     * - Never removes user-created actions.
+     */
+    suspend fun ensureBuiltInLibrarySeeded() {
+        val existingAll = customActionDao.getAllIncludingDeleted()
+        val existingBuiltInIds = existingAll.mapNotNull { it.sourceBuiltInId }.toSet()
+        val existingActiveTitles = existingAll
+            .filter { !it.isDeleted }
+            .map { it.title.trim().lowercase() }
+            .toSet()
+
+        val toInsert = ActionCatalog.items.mapNotNull { item ->
+            if (item.id in existingBuiltInIds) return@mapNotNull null
+            if (item.title.trim().lowercase() in existingActiveTitles) return@mapNotNull null
+            CustomActionEntity(
+                title = item.title,
+                emoji = item.emoji,
+                defaultDurationSeconds = item.defaultDurationSeconds,
+                note = item.note,
+                category = item.category.name,
+                sourceBuiltInId = item.id,
+                isDeleted = false,
+            )
+        }
+        if (toInsert.isNotEmpty()) {
+            customActionDao.insertAll(toInsert)
+        }
     }
 
     /**
@@ -140,6 +178,8 @@ class RoutineRepository(
                         defaultDurationSeconds = act.durationSeconds.coerceAtLeast(15),
                         note = act.note,
                         category = ActionCategory.ESPRIT.name,
+                        sourceBuiltInId = null,
+                        isDeleted = false,
                     ),
                 )
             }

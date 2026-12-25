@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CustomActionSyncTest {
@@ -23,13 +25,18 @@ class CustomActionSyncTest {
     private class FakeCustomActionDao : CustomActionDao {
         val items = mutableListOf<CustomActionEntity>()
         private var nextId = 1L
-        override fun observeAll(): Flow<List<CustomActionEntity>> = MutableStateFlow(items)
+        override fun observeAll(): Flow<List<CustomActionEntity>> =
+            MutableStateFlow(items.filter { !it.isDeleted })
+        override suspend fun getAllIncludingDeleted(): List<CustomActionEntity> = items.toList()
         override suspend fun findByTitle(title: String): CustomActionEntity? =
-            items.firstOrNull { it.title.trim().equals(title.trim(), ignoreCase = true) }
+            items.firstOrNull { !it.isDeleted && it.title.trim().equals(title.trim(), ignoreCase = true) }
         override suspend fun insert(action: CustomActionEntity): Long {
             val id = if (action.id == 0L) nextId++ else action.id
             items.add(action.copy(id = id))
             return id
+        }
+        override suspend fun insertAll(actions: List<CustomActionEntity>) {
+            actions.forEach { insert(it) }
         }
         override suspend fun update(action: CustomActionEntity) {
             val idx = items.indexOfFirst { it.id == action.id }
@@ -133,5 +140,41 @@ class CustomActionSyncTest {
         repo.backfillExistingCustomActionsIfNeeded()
         assertEquals(1, customDao.items.size)
         assertEquals("Câlin au chat", customDao.items.first().title)
+    }
+
+    @Test
+    fun deletedBuiltInNeverReappearsAndCustomEditsSurviveUpdateSeed() = runTest {
+        val customDao = FakeCustomActionDao()
+        val repo = RoutineRepository(FakeRoutineDao(), customDao, FakeCompletionDao())
+
+        // Initial seed
+        repo.ensureBuiltInLibrarySeeded()
+        val initialActiveCount = customDao.items.count { !it.isDeleted }
+        assertTrue(initialActiveCount >= 25)
+
+        // Delete a built-in action ("Faire son lit")
+        val makeBed = customDao.items.first { it.sourceBuiltInId == "make_bed" }
+        repo.deleteCustomActionFromCatalog(makeBed)
+        assertFalse(customDao.items.filter { !it.isDeleted }.any { it.sourceBuiltInId == "make_bed" })
+
+        // Edit a built-in action ("water")
+        val water = customDao.items.first { it.sourceBuiltInId == "water" }
+        repo.updateCustomActionAndSync(water, "Ma grande gourde d'eau", "💧", 120, "", ActionCategory.HYDRATATION)
+
+        // Create a user custom action
+        repo.saveCustomActionToCatalog("Câlin au chat", "🐱", 180, "", ActionCategory.MAISON)
+
+        // Simulate future app update running seed again
+        repo.ensureBuiltInLibrarySeeded()
+
+        val activeAfterUpdate = customDao.items.filter { !it.isDeleted }
+        // Deleted built-in did NOT come back
+        assertFalse(activeAfterUpdate.any { it.sourceBuiltInId == "make_bed" })
+        // Edited built-in kept user's title and did NOT duplicate original "Boire un grand verre d'eau"
+        assertTrue(activeAfterUpdate.any { it.title == "Ma grande gourde d'eau" })
+        assertFalse(activeAfterUpdate.any { it.title == "Boire un grand verre d'eau" })
+        // User's custom action is still preserved
+        assertTrue(activeAfterUpdate.any { it.title == "Câlin au chat" })
+        assertEquals(initialActiveCount, activeAfterUpdate.size) // -1 deleted +1 custom
     }
 }

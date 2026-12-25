@@ -42,6 +42,7 @@ import androidx.navigation.navArgument
 import com.petitmatin.app.PetitMatinApplication
 import com.petitmatin.app.data.preferences.UserPreferences
 import com.petitmatin.app.timer.StepStatus
+import com.petitmatin.app.ui.screens.ActionLibraryScreen
 import com.petitmatin.app.ui.screens.HabitsScreen
 import com.petitmatin.app.ui.screens.HistoryScreen
 import com.petitmatin.app.ui.screens.HomeScreen
@@ -58,6 +59,7 @@ private object Routes {
     const val HISTORY = "history"
     const val HABITS = "habits"
     const val SETTINGS = "settings"
+    const val ACTION_LIBRARY = "action_library"
     const val PLAYER = "player"
     const val EDITOR = "editor/{routineId}"
     fun editor(routineId: Long) = "editor/$routineId"
@@ -137,10 +139,12 @@ fun PetitMatinApp(
 
         LaunchedEffect(Unit) {
             app.appUpdateManager.checkQuietlyIfDue()
+            app.routineRepository.ensureBuiltInLibrarySeeded()
         }
 
         LaunchedEffect(prefs.customActionsBackfilled) {
             if (!prefs.customActionsBackfilled) {
+                app.routineRepository.ensureBuiltInLibrarySeeded()
                 app.routineRepository.backfillExistingCustomActionsIfNeeded()
                 app.preferencesRepository.setCustomActionsBackfilled(true)
             }
@@ -298,6 +302,10 @@ fun PetitMatinApp(
                     SettingsScreen(
                         preferences = prefs,
                         updateState = updateState,
+                        libraryActionsCount = customActions.size,
+                        onOpenActionLibrary = {
+                            navController.navigate(Routes.ACTION_LIBRARY)
+                        },
                         onSetAutoAdvance = { enabled ->
                             scope.launch { app.preferencesRepository.setAutoAdvance(enabled) }
                         },
@@ -318,6 +326,41 @@ fun PetitMatinApp(
                         onInstallReadyUpdate = { app.appUpdateManager.retryInstallIfReady() },
                         onSubmitFeedback = { category, message ->
                             app.feedbackClient.sendFeedback(category, message)
+                        },
+                    )
+                }
+
+                composable(Routes.ACTION_LIBRARY) {
+                    ActionLibraryScreen(
+                        libraryActions = customActions,
+                        onBack = { navController.popBackStack() },
+                        onCreateAction = { title, emoji, seconds, note, category ->
+                            scope.launch {
+                                app.routineRepository.saveCustomActionToCatalog(
+                                    title = title,
+                                    emoji = emoji,
+                                    defaultDurationSeconds = seconds,
+                                    note = note,
+                                    category = category,
+                                )
+                            }
+                        },
+                        onUpdateActionAndSync = { original, title, emoji, seconds, note, category ->
+                            scope.launch {
+                                app.routineRepository.updateCustomActionAndSync(
+                                    original = original,
+                                    newTitle = title,
+                                    newEmoji = emoji,
+                                    newDefaultDurationSeconds = seconds,
+                                    newNote = note,
+                                    newCategory = category,
+                                )
+                            }
+                        },
+                        onDeleteAction = { item ->
+                            scope.launch {
+                                app.routineRepository.deleteCustomActionFromCatalog(item)
+                            }
                         },
                     )
                 }

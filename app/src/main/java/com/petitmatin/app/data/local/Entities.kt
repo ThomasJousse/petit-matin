@@ -99,6 +99,10 @@ data class CustomActionEntity(
     /** ActionCategory.name */
     val category: String = "ESPRIT",
     val createdAtMillis: Long = System.currentTimeMillis(),
+    /** Non-null for actions originally seeded from ActionCatalog; prevents re-seeding after edits or deletion. */
+    val sourceBuiltInId: String? = null,
+    /** Soft-delete tombstone so a deleted built-in action NEVER reappears on future app updates. */
+    val isDeleted: Boolean = false,
 )
 
 @Entity(tableName = "completion_logs")

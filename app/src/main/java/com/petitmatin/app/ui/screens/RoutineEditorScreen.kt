@@ -811,34 +811,24 @@ private data class UnifiedCatalogEntry(
     val customEntity: CustomActionEntity? = null,
 )
 
-private fun buildUnifiedCatalog(customActions: List<CustomActionEntity>): List<UnifiedCatalogEntry> {
-    val customEntries = customActions.map { custom ->
-        val cat = ActionCategory.entries.firstOrNull { it.name == custom.category } ?: ActionCategory.ESPRIT
-        UnifiedCatalogEntry(
-            key = "custom_${custom.id}",
-            title = custom.title,
-            emoji = custom.emoji,
-            defaultDurationSeconds = custom.defaultDurationSeconds,
-            note = custom.note,
-            category = cat,
-            customEntity = custom,
+private fun buildUnifiedCatalog(libraryActions: List<CustomActionEntity>): List<UnifiedCatalogEntry> {
+    return libraryActions
+        .sortedWith(
+            compareByDescending<CustomActionEntity> { it.sourceBuiltInId == null }
+                .thenBy { it.title.lowercase() },
         )
-    }
-    val customTitleSet = customActions.map { it.title.trim().lowercase() }.toSet()
-    val builtInEntries = ActionCatalog.items
-        .filter { it.title.trim().lowercase() !in customTitleSet }
         .map { item ->
+            val cat = ActionCategory.entries.firstOrNull { it.name == item.category } ?: ActionCategory.ESPRIT
             UnifiedCatalogEntry(
-                key = "builtin_${item.id}",
+                key = "lib_${item.id}",
                 title = item.title,
                 emoji = item.emoji,
                 defaultDurationSeconds = item.defaultDurationSeconds,
                 note = item.note,
-                category = item.category,
-                customEntity = null,
+                category = cat,
+                customEntity = item,
             )
         }
-    return customEntries + builtInEntries
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -973,7 +963,7 @@ private fun AddActionBottomSheet(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
-                                        if (item.customEntity != null) {
+                                        if (item.customEntity != null && item.customEntity.sourceBuiltInId == null) {
                                             Surface(
                                                 shape = RoundedCornerShape(8.dp),
                                                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -1605,7 +1595,7 @@ private fun SubActionCatalogDialog(
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
-                                if (idea.customEntity != null) {
+                                if (idea.customEntity != null && idea.customEntity.sourceBuiltInId == null) {
                                     Text(
                                         text = "Perso",
                                         style = MaterialTheme.typography.labelMedium,
