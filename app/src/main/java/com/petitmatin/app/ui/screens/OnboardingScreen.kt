@@ -35,9 +35,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.CatalogAction
-import com.petitmatin.app.ui.components.LittleSunMascot
+import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.util.TimeFormatters
+import java.time.LocalTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,12 +86,16 @@ fun OnboardingScreen(
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                LittleSunMascot(mood = SunMood.SLEEPY, size = 104.dp)
+                CoconMascot(
+                    mood = SunMood.SLEEPY,
+                    isEvening = LocalTime.now().hour >= 19,
+                    size = 104.dp,
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Bienvenue dans\nPetit Matin",
+                    text = "Bienvenue dans\nCocon",
                     style = MaterialTheme.typography.headlineLarge,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -99,7 +104,7 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Choisis quelques petits gestes pour composer ta première routine. Tu pourras tout ajuster à tout moment.",
+                    text = "Choisis quelques petits rituels pour composer ta première routine. Matin, journée ou soir — tu pourras tout ajuster.",
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -196,7 +201,7 @@ fun OnboardingScreen(
                     contentPadding = PaddingValues(horizontal = 24.dp),
                 ) {
                     Text(
-                        text = if (selectedActions.isEmpty()) "Créer une routine douce" else "Créer mon petit matin",
+                        text = if (selectedActions.isEmpty()) "Créer ma routine douce" else "Créer mon premier cocon",
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }

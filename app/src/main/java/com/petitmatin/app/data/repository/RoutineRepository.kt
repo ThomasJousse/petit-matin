@@ -7,6 +7,7 @@ import com.petitmatin.app.data.local.CompletionStepLogEntity
 import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineDao
 import com.petitmatin.app.data.local.RoutineEntity
+import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.CatalogAction
@@ -57,6 +58,7 @@ class RoutineRepository(
                 reminderMinute = 30,
                 reminderDaysMask = 31, // Lun-Ven
                 sortOrder = 0,
+                moment = RoutineMoment.MORNING.name,
             ),
         )
         routineDao.insertActions(
@@ -73,25 +75,26 @@ class RoutineRepository(
             },
         )
 
-        // Also provide a handy Express routine ready to customize
-        val expressId = routineDao.insertRoutine(
+        // Also provide a cozy evening routine ready to customize
+        val eveningId = routineDao.insertRoutine(
             RoutineEntity(
-                name = "Matin express",
-                emoji = "⚡",
+                name = "Soirée calme",
+                emoji = "🌙",
                 isDefault = false,
                 reminderEnabled = false,
-                reminderHour = 7,
-                reminderMinute = 45,
-                reminderDaysMask = 31,
+                reminderHour = 21,
+                reminderMinute = 30,
+                reminderDaysMask = 127,
                 sortOrder = 1,
+                moment = RoutineMoment.EVENING.name,
             ),
         )
-        val expressCatalog = listOf("water", "teeth", "skincare", "get_dressed", "pack_bag")
+        val eveningCatalog = listOf("herbal_tea", "evening_skincare", "prep_tomorrow", "read")
             .mapNotNull { id -> ActionCatalog.items.firstOrNull { it.id == id } }
         routineDao.insertActions(
-            expressCatalog.mapIndexed { index, item ->
+            eveningCatalog.mapIndexed { index, item ->
                 RoutineActionEntity(
-                    routineId = expressId,
+                    routineId = eveningId,
                     title = item.title,
                     emoji = item.emoji,
                     durationSeconds = item.defaultDurationSeconds,
@@ -103,7 +106,12 @@ class RoutineRepository(
         )
     }
 
-    suspend fun createRoutine(name: String, emoji: String, setAsDefault: Boolean = false): Long {
+    suspend fun createRoutine(
+        name: String,
+        emoji: String,
+        moment: RoutineMoment = RoutineMoment.ANYTIME,
+        setAsDefault: Boolean = false,
+    ): Long {
         val count = routineDao.getRoutineCount()
         val isDef = setAsDefault || count == 0
         if (isDef) {
@@ -112,9 +120,10 @@ class RoutineRepository(
         return routineDao.insertRoutine(
             RoutineEntity(
                 name = name.trim().ifEmpty { "Ma routine" },
-                emoji = emoji.ifEmpty { "☀️" },
+                emoji = emoji.ifEmpty { "✨" },
                 isDefault = isDef,
                 sortOrder = count,
+                moment = moment.name,
             ),
         )
     }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -52,10 +55,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.timer.TimerSessionState
-import com.petitmatin.app.ui.components.LittleSunMascot
+import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.TimeFormatters
@@ -73,7 +77,7 @@ fun HomeScreen(
     onStartRoutine: (RoutineWithActions) -> Unit,
     onResumeActiveRoutine: () -> Unit,
     onEditRoutine: (Long) -> Unit,
-    onCreateRoutine: (name: String, emoji: String) -> Unit,
+    onCreateRoutine: (name: String, emoji: String, moment: RoutineMoment) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -86,15 +90,31 @@ fun HomeScreen(
 
     var showCreateDialog by remember { mutableStateOf(false) }
 
-    val defaultRoutine = routines.firstOrNull { it.routine.isDefault } ?: routines.firstOrNull()
-    val otherRoutines = routines.filter { it.routine.id != defaultRoutine?.routine?.id }
-
-    val greeting = remember(nowMillis) {
-        val hour = LocalTime.now().hour
+    val currentHour = remember(nowMillis) { LocalTime.now().hour }
+    val isEvening = currentHour >= 19
+    val currentMoment = remember(currentHour) {
         when {
-            hour < 12 -> "Bonjour tout en douceur"
-            hour < 18 -> "Belle journée à toi"
-            else -> "Douce soirée"
+            currentHour < 12 -> RoutineMoment.MORNING
+            currentHour < 19 -> RoutineMoment.DAY
+            else -> RoutineMoment.EVENING
+        }
+    }
+
+    // Smart featured routine: match current time of day first, then fallback to default
+    val featuredRoutine = remember(routines, currentMoment) {
+        val matchingMoment = routines.filter { it.routine.routineMoment == currentMoment }
+        matchingMoment.firstOrNull { it.routine.isDefault }
+            ?: matchingMoment.firstOrNull()
+            ?: routines.firstOrNull { it.routine.isDefault }
+            ?: routines.firstOrNull()
+    }
+    val otherRoutines = routines.filter { it.routine.id != featuredRoutine?.routine?.id }
+
+    val (greeting, subtitle) = remember(currentHour) {
+        when {
+            currentHour < 12 -> "Bonjour tout en douceur" to "Un moment calme pour bien démarrer ?"
+            currentHour < 19 -> "Belle journée à toi" to "Envie d'une petite parenthèse à ton rythme ?"
+            else -> "Douce soirée" to "Prête à entrer dans ton cocon du soir ?"
         }
     }
 
@@ -103,7 +123,7 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Warm header with mascot
+        // Warm header with dynamic Sun / Moon mascot
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,12 +138,12 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Prête pour un petit matin calme ?",
+                        text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                LittleSunMascot(mood = SunMood.CHEERFUL, size = 72.dp)
+                CoconMascot(mood = SunMood.CHEERFUL, isEvening = isEvening, size = 72.dp)
             }
         }
 
@@ -136,7 +156,7 @@ fun HomeScreen(
         }
         if (bannerUpdate != null && (!updateBannerDismissed || updateState is UpdateState.Downloading || updateState is UpdateState.ReadyToInstall)) {
             item {
-                val subtitle = when (updateState) {
+                val updateSubtitle = when (updateState) {
                     is UpdateState.Downloading -> {
                         val pct = updateState.progress?.let { " (${(it * 100).toInt()} %)" } ?: ""
                         "Téléchargement en cours…$pct"
@@ -165,7 +185,7 @@ fun HomeScreen(
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                             Text(
-                                text = subtitle,
+                                text = updateSubtitle,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                             )
@@ -229,14 +249,25 @@ fun HomeScreen(
             }
         }
 
-        // Featured default routine hero card
-        if (defaultRoutine != null) {
+        // Featured routine hero card
+        if (featuredRoutine != null) {
             item {
-                DefaultRoutineHeroCard(
-                    routineWithActions = defaultRoutine,
+                val badgeLabel = when {
+                    featuredRoutine.routine.routineMoment == currentMoment -> when (currentMoment) {
+                        RoutineMoment.MORNING -> "☀️ Pour ce matin"
+                        RoutineMoment.DAY -> "🌤️ Pour la journée"
+                        RoutineMoment.EVENING -> "🌙 Pour ce soir"
+                        RoutineMoment.ANYTIME -> "⭐ Routine favorite"
+                    }
+                    featuredRoutine.routine.isDefault -> "⭐ Routine favorite"
+                    else -> "${featuredRoutine.routine.routineMoment.emoji} ${featuredRoutine.routine.routineMoment.label}"
+                }
+                FeaturedRoutineHeroCard(
+                    routineWithActions = featuredRoutine,
+                    badgeLabel = badgeLabel,
                     nowMillis = nowMillis,
-                    onStart = { onStartRoutine(defaultRoutine) },
-                    onEdit = { onEditRoutine(defaultRoutine.routine.id) },
+                    onStart = { onStartRoutine(featuredRoutine) },
+                    onEdit = { onEditRoutine(featuredRoutine.routine.id) },
                 )
             }
         } else {
@@ -258,7 +289,7 @@ fun HomeScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Crée ta première routine du matin en choisissant quelques actions simples.",
+                            text = "Crée ta première routine (matin, soir, sport, rangement…) en choisissant quelques actions simples.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -313,15 +344,15 @@ fun HomeScreen(
                             .padding(18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("🌸", style = MaterialTheme.typography.headlineMedium)
+                        Text("🌙", style = MaterialTheme.typography.headlineMedium)
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Ajouter une variante",
+                                text = "Ajouter une autre routine",
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = "Ex. Week-end paresseux, Matin rapide, Jour de sport…",
+                                text = "Ex. Soirée calme, Sport, Rangement express, Week-end…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -346,17 +377,18 @@ fun HomeScreen(
     if (showCreateDialog) {
         CreateRoutineDialog(
             onDismiss = { showCreateDialog = false },
-            onConfirm = { name, emoji ->
+            onConfirm = { name, emoji, moment ->
                 showCreateDialog = false
-                onCreateRoutine(name, emoji)
+                onCreateRoutine(name, emoji, moment)
             },
         )
     }
 }
 
 @Composable
-private fun DefaultRoutineHeroCard(
+private fun FeaturedRoutineHeroCard(
     routineWithActions: RoutineWithActions,
+    badgeLabel: String,
     nowMillis: Long,
     onStart: () -> Unit,
     onEdit: () -> Unit,
@@ -396,7 +428,7 @@ private fun DefaultRoutineHeroCard(
                         color = MaterialTheme.colorScheme.tertiaryContainer,
                     ) {
                         Text(
-                            text = "Routine favorite",
+                            text = badgeLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -420,7 +452,6 @@ private fun DefaultRoutineHeroCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Duration & estimated end time pills
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -540,6 +571,7 @@ private fun CompactRoutineCard(
     val routine = routineWithActions.routine
     val enabledCount = routineWithActions.enabledActions.size
     val totalSeconds = routineWithActions.totalEnabledDurationSeconds
+    val moment = routine.routineMoment
 
     Card(
         modifier = Modifier
@@ -568,11 +600,30 @@ private fun CompactRoutineCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = routine.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = routine.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (moment != RoutineMoment.ANYTIME) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Text(
+                                text = moment.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 val subtitle = if (enabledCount == 0) {
                     "Aucune action — touche pour éditer"
@@ -636,13 +687,15 @@ private fun InfoChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CreateRoutineDialog(
     onDismiss: () -> Unit,
-    onConfirm: (name: String, emoji: String) -> Unit,
+    onConfirm: (name: String, emoji: String, moment: RoutineMoment) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    var selectedEmoji by remember { mutableStateOf("🌸") }
+    var selectedEmoji by remember { mutableStateOf("✨") }
+    var selectedMoment by remember { mutableStateOf(RoutineMoment.ANYTIME) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -652,13 +705,30 @@ private fun CreateRoutineDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nom (ex. Week-end)") },
+                    label = { Text("Nom (ex. Soirée calme, Sport)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                 )
                 Text(
-                    text = "Choisis une icône",
+                    text = "Moment de la journée",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    RoutineMoment.entries.forEach { moment ->
+                        FilterChip(
+                            selected = selectedMoment == moment,
+                            onClick = { selectedMoment = moment },
+                            label = { Text("${moment.emoji} ${moment.label}") },
+                        )
+                    }
+                }
+                Text(
+                    text = "Icône",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -676,7 +746,7 @@ private fun CreateRoutineDialog(
                             border = if (isChosen) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
                         ) {
                             Box(
-                                modifier = Modifier.size(42.dp),
+                                modifier = Modifier.size(40.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(emoji, style = MaterialTheme.typography.titleLarge)
@@ -688,7 +758,7 @@ private fun CreateRoutineDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirm(name.ifBlank { "Ma routine" }, selectedEmoji) },
+                onClick = { onConfirm(name.ifBlank { "Ma routine" }, selectedEmoji, selectedMoment) },
             ) {
                 Text("Créer")
             }

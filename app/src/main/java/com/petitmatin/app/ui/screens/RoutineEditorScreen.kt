@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineEntity
+import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.ActionCategory
@@ -240,6 +241,17 @@ fun RoutineEditorScreen(
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text("Lancer", maxLines = 1)
                                     }
+                                }
+                            }
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(RoutineMoment.entries) { moment ->
+                                    FilterChip(
+                                        selected = routine.routineMoment == moment,
+                                        onClick = { onUpdateRoutine(routine.copy(moment = moment.name)) },
+                                        label = { Text("${moment.emoji} ${moment.label}") },
+                                    )
                                 }
                             }
                         }
@@ -472,7 +484,7 @@ private fun ReminderConfigCard(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
-                        Text("Rappel du matin", style = MaterialTheme.typography.titleMedium)
+                        Text("Rappel programmé", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = if (routine.reminderEnabled) {
                                 "${TimeFormatters.formatClockTime(routine.reminderHour, routine.reminderMinute)} • ${TimeFormatters.formatDaysMask(routine.reminderDaysMask)}"

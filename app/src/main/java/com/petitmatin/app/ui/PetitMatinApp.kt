@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -180,8 +180,8 @@ fun PetitMatinApp(
                                     launchSingleTop = true
                                 }
                             },
-                            icon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
-                            label = { Text("Matin") },
+                            icon = { Icon(Icons.Rounded.Spa, contentDescription = null) },
+                            label = { Text("Routines") },
                         )
                         val hasUpdateNotice = updateState is UpdateState.Available ||
                             updateState is UpdateState.ReadyToInstall
@@ -254,9 +254,9 @@ fun PetitMatinApp(
                         onEditRoutine = { routineId ->
                             navController.navigate(Routes.editor(routineId))
                         },
-                        onCreateRoutine = { name, emoji ->
+                        onCreateRoutine = { name, emoji, moment ->
                             scope.launch {
-                                val newId = app.routineRepository.createRoutine(name, emoji)
+                                val newId = app.routineRepository.createRoutine(name, emoji, moment)
                                 navController.navigate(Routes.editor(newId))
                             }
                         },

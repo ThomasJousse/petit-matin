@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -79,21 +80,31 @@ fun HistoryScreen(
     var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var onlySkippedFilter by remember { mutableStateOf(false) }
+    var selectedRoutineFilter by remember { mutableStateOf<String?>(null) }
 
     val logsByDate = remember(allLogs) {
         allLogs.groupBy { it.log.completedDate }
     }
 
-    val actionStats = remember(allLogs) {
-        HistoryStatsCalculator.computeActionStats(allLogs)
+    val distinctRoutineNames = remember(allLogs) {
+        allLogs.map { it.log.routineName }.distinct()
+    }
+
+    val filteredLogsForStats = remember(allLogs, selectedRoutineFilter) {
+        if (selectedRoutineFilter == null) allLogs
+        else allLogs.filter { it.log.routineName == selectedRoutineFilter }
+    }
+
+    val actionStats = remember(filteredLogsForStats) {
+        HistoryStatsCalculator.computeActionStats(filteredLogsForStats)
     }
 
     val monthPrefix = remember(displayedMonth) {
         displayedMonth.format(DateTimeFormatter.ofPattern("yyyy-MM"))
     }
 
-    val completedDaysInMonth = remember(logsByDate, monthPrefix) {
-        logsByDate.keys.count { it.startsWith(monthPrefix) }
+    val completedSessionsInMonth = remember(allLogs, monthPrefix) {
+        allLogs.count { it.log.completedDate.startsWith(monthPrefix) }
     }
 
     val monthTitle = remember(displayedMonth) {
@@ -118,10 +129,10 @@ fun HistoryScreen(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = when (completedDaysInMonth) {
-                        0 -> "Chaque matin est une nouvelle page toute douce."
-                        1 -> "1 matin pris pour toi ce mois-ci ☀️"
-                        else -> "$completedDaysInMonth matins pris pour toi ce mois-ci ☀️"
+                    text = when (completedSessionsInMonth) {
+                        0 -> "Chaque journée est une nouvelle page toute douce."
+                        1 -> "1 routine complétée ce mois-ci ✨"
+                        else -> "$completedSessionsInMonth routines complétées ce mois-ci ✨"
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -209,6 +220,27 @@ fun HistoryScreen(
                 actionStats
             }
 
+            if (distinctRoutineNames.size > 1) {
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item {
+                            FilterChip(
+                                selected = selectedRoutineFilter == null,
+                                onClick = { selectedRoutineFilter = null },
+                                label = { Text("Toutes les routines") },
+                            )
+                        }
+                        items(distinctRoutineNames) { routineName ->
+                            FilterChip(
+                                selected = selectedRoutineFilter == routineName,
+                                onClick = { selectedRoutineFilter = routineName },
+                                label = { Text(routineName) },
+                            )
+                        }
+                    }
+                }
+            }
+
             item {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -222,7 +254,7 @@ fun HistoryScreen(
                     FilterChip(
                         selected = onlySkippedFilter,
                         onClick = { onlySkippedFilter = true },
-                        label = { Text("Passées au moins 1 fois (${actionStats.count { it.skippedCount > 0 }})") },
+                        label = { Text("Passées (${actionStats.count { it.skippedCount > 0 }})") },
                     )
                 }
             }
@@ -361,7 +393,8 @@ private fun MonthlyCalendarCard(
                             } else {
                                 val date = displayedMonth.atDay(dayNumber)
                                 val dateKey = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
-                                val hasCompletion = logsByDate.containsKey(dateKey)
+                                val dayCompletionCount = logsByDate[dateKey]?.size ?: 0
+                                val hasCompletion = dayCompletionCount > 0
                                 val isToday = date == today
                                 val isSelected = date == selectedDate
 
@@ -410,12 +443,16 @@ private fun MonthlyCalendarCard(
                                             },
                                         )
                                         if (hasCompletion) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(5.dp)
-                                                    .clip(CircleShape)
-                                                    .background(MaterialTheme.colorScheme.secondary),
-                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                repeat(dayCompletionCount.coerceAtMost(3)) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(4.5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.secondary),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

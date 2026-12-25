@@ -7,6 +7,23 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 
+enum class RoutineMoment(
+    val label: String,
+    val emoji: String,
+) {
+    MORNING("Matin", "☀️"),
+    DAY("Journée", "🌤️"),
+    EVENING("Soir", "🌙"),
+    ANYTIME("Libre", "✨"),
+    ;
+
+    companion object {
+        fun fromStored(value: String?): RoutineMoment {
+            return entries.firstOrNull { it.name == value } ?: ANYTIME
+        }
+    }
+}
+
 @Entity(tableName = "routines")
 data class RoutineEntity(
     @PrimaryKey(autoGenerate = true)
@@ -20,7 +37,11 @@ data class RoutineEntity(
     /** Bitmask for days of week: bit 0 = Monday .. bit 6 = Sunday. Default Mon-Fri (0b0011111 = 31). */
     val reminderDaysMask: Int = 31,
     val sortOrder: Int = 0,
-)
+    val moment: String = RoutineMoment.ANYTIME.name,
+) {
+    val routineMoment: RoutineMoment
+        get() = RoutineMoment.fromStored(moment)
+}
 
 @Entity(
     tableName = "routine_actions",

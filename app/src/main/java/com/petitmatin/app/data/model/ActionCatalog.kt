@@ -4,11 +4,12 @@ enum class ActionCategory(
     val label: String,
     val emoji: String,
 ) {
-    HYDRATATION("Hydratation", "💧"),
+    HYDRATATION("Boisson & Repas", "☕"),
     CORPS("Corps & Soin", "🌿"),
-    ESPRIT("Esprit", "☁️"),
-    MAISON("Maison", "🏡"),
-    DEPART("Préparation", "🎒"),
+    ESPRIT("Esprit & Calme", "☁️"),
+    SOIR("Soir & Sommeil", "🌙"),
+    SPORT("Mouvement", "🧘"),
+    MAISON("Maison & Orga", "🏡"),
 }
 
 data class CatalogAction(
@@ -23,13 +24,13 @@ data class CatalogAction(
 
 object ActionCatalog {
     val items: List<CatalogAction> = listOf(
-        // Hydratation & Petit-déjeuner
+        // Boisson & Repas
         CatalogAction(
             id = "water",
             title = "Boire un grand verre d'eau",
             emoji = "💧",
             defaultDurationSeconds = 60,
-            note = "À température ambiante pour se réveiller en douceur",
+            note = "Prendre un instant pour bien s'hydrater",
             category = ActionCategory.HYDRATATION,
             featuredInOnboarding = true,
         ),
@@ -43,30 +44,38 @@ object ActionCatalog {
             featuredInOnboarding = true,
         ),
         CatalogAction(
+            id = "herbal_tea",
+            title = "Infuser une tisane",
+            emoji = "🍵",
+            defaultDurationSeconds = 4 * 60,
+            note = "Camomille, verveine ou rooibos pour se poser",
+            category = ActionCategory.HYDRATATION,
+            featuredInOnboarding = true,
+        ),
+        CatalogAction(
             id = "breakfast",
             title = "Petit-déjeuner",
             emoji = "🥐",
             defaultDurationSeconds = 15 * 60,
-            note = "Prendre le temps de bien manger sans courir",
+            note = "Prendre le temps de manger sans courir",
             category = ActionCategory.HYDRATATION,
-            featuredInOnboarding = true,
         ),
         CatalogAction(
             id = "lemon_water",
             title = "Eau tiède citronnée",
             emoji = "🍋",
             defaultDurationSeconds = 2 * 60,
-            note = "Un petit coup de frais au réveil",
+            note = "Un petit coup de frais",
             category = ActionCategory.HYDRATATION,
         ),
 
         // Corps & Soin
         CatalogAction(
-            id = "stretch",
-            title = "S'étirer en douceur",
-            emoji = "🧘",
+            id = "skincare",
+            title = "Routine soin du visage",
+            emoji = "🫧",
             defaultDurationSeconds = 5 * 60,
-            note = "Nuque, dos, épaules et jambes",
+            note = "Nettoyage doux et hydratation",
             category = ActionCategory.CORPS,
             featuredInOnboarding = true,
         ),
@@ -76,15 +85,6 @@ object ActionCatalog {
             emoji = "🌤️",
             defaultDurationSeconds = 2 * 60,
             note = "Respirer l'air frais à la fenêtre",
-            category = ActionCategory.CORPS,
-            featuredInOnboarding = true,
-        ),
-        CatalogAction(
-            id = "skincare",
-            title = "Routine soin du visage",
-            emoji = "🫧",
-            defaultDurationSeconds = 5 * 60,
-            note = "Nettoyage, hydratation et crème solaire",
             category = ActionCategory.CORPS,
             featuredInOnboarding = true,
         ),
@@ -103,27 +103,25 @@ object ActionCatalog {
             defaultDurationSeconds = 2 * 60,
             note = "2 minutes tout en douceur",
             category = ActionCategory.CORPS,
-            featuredInOnboarding = true,
         ),
         CatalogAction(
             id = "get_dressed",
             title = "S'habiller",
             emoji = "👚",
             defaultDurationSeconds = 5 * 60,
-            note = "Choisir une tenue confortable pour la journée",
+            note = "Choisir une tenue confortable",
             category = ActionCategory.CORPS,
-            featuredInOnboarding = true,
         ),
         CatalogAction(
-            id = "yoga",
-            title = "Petite séance de mobilité",
-            emoji = "🌸",
-            defaultDurationSeconds = 10 * 60,
-            note = "Réveiller le corps à son rythme",
+            id = "body_lotion",
+            title = "Crème mains ou corps",
+            emoji = "🧴",
+            defaultDurationSeconds = 2 * 60,
+            note = "Un petit geste cocooning",
             category = ActionCategory.CORPS,
         ),
 
-        // Esprit
+        // Esprit & Calme
         CatalogAction(
             id = "breathe",
             title = "Respirer profondément",
@@ -134,91 +132,168 @@ object ActionCatalog {
             featuredInOnboarding = true,
         ),
         CatalogAction(
-            id = "journal",
-            title = "Écrire quelques lignes",
-            emoji = "📓",
-            defaultDurationSeconds = 5 * 60,
-            note = "Une intention ou une petite gratitude",
-            category = ActionCategory.ESPRIT,
-        ),
-        CatalogAction(
             id = "read",
             title = "Lire quelques pages",
             emoji = "📖",
             defaultDurationSeconds = 10 * 60,
-            note = "Un roman ou un livre inspirant",
+            note = "Un roman ou un livre qui fait du bien",
             category = ActionCategory.ESPRIT,
+            featuredInOnboarding = true,
+        ),
+        CatalogAction(
+            id = "journal",
+            title = "Écrire quelques lignes",
+            emoji = "📓",
+            defaultDurationSeconds = 5 * 60,
+            note = "Une pensée, une gratitude ou vider sa tête",
+            category = ActionCategory.ESPRIT,
+            featuredInOnboarding = true,
         ),
         CatalogAction(
             id = "priorities",
-            title = "Choisir sa priorité du jour",
+            title = "Choisir ses priorités",
             emoji = "✨",
             defaultDurationSeconds = 3 * 60,
             note = "1 à 3 choses importantes maximum",
             category = ActionCategory.ESPRIT,
-            featuredInOnboarding = true,
         ),
         CatalogAction(
             id = "music",
             title = "Écouter une musique douce",
             emoji = "🎵",
             defaultDurationSeconds = 5 * 60,
-            note = "Se mettre dans une bonne ambiance",
+            note = "Se créer une bulle apaisante",
             category = ActionCategory.ESPRIT,
         ),
 
-        // Maison
+        // Soir & Sommeil
+        CatalogAction(
+            id = "evening_skincare",
+            title = "Démaquillage & soin du soir",
+            emoji = "🌙",
+            defaultDurationSeconds = 5 * 60,
+            note = "Enlever la journée en douceur",
+            category = ActionCategory.SOIR,
+            featuredInOnboarding = true,
+        ),
+        CatalogAction(
+            id = "screens_off",
+            title = "Couper les écrans",
+            emoji = "📵",
+            defaultDurationSeconds = 2 * 60,
+            note = "Mettre le téléphone en mode silencieux / nuit",
+            category = ActionCategory.SOIR,
+        ),
+        CatalogAction(
+            id = "dim_lights",
+            title = "Tamiser les lumières",
+            emoji = "🕯️",
+            defaultDurationSeconds = 60,
+            note = "Passer en lumière douce pour préparer le sommeil",
+            category = ActionCategory.SOIR,
+        ),
+        CatalogAction(
+            id = "prep_tomorrow",
+            title = "Préparer ses affaires de demain",
+            emoji = "🎒",
+            defaultDurationSeconds = 4 * 60,
+            note = "Tenue, sac, clés : l'esprit tranquille",
+            category = ActionCategory.SOIR,
+        ),
+        CatalogAction(
+            id = "gratitude_evening",
+            title = "Noter 3 moments doux du jour",
+            emoji = "💛",
+            defaultDurationSeconds = 3 * 60,
+            note = "Même tout petits",
+            category = ActionCategory.SOIR,
+        ),
+
+        // Mouvement
+        CatalogAction(
+            id = "stretch",
+            title = "S'étirer en douceur",
+            emoji = "🧘",
+            defaultDurationSeconds = 5 * 60,
+            note = "Nuque, dos, épaules et jambes",
+            category = ActionCategory.SPORT,
+            featuredInOnboarding = true,
+        ),
+        CatalogAction(
+            id = "warmup",
+            title = "Échauffement articulaire",
+            emoji = "🌸",
+            defaultDurationSeconds = 5 * 60,
+            note = "Réveiller le corps avant de bouger",
+            category = ActionCategory.SPORT,
+        ),
+        CatalogAction(
+            id = "mobility",
+            title = "Séance de mobilité / yoga",
+            emoji = "🤸",
+            defaultDurationSeconds = 10 * 60,
+            note = "À son rythme, sans forcer",
+            category = ActionCategory.SPORT,
+        ),
+        CatalogAction(
+            id = "walk",
+            title = "Petite marche",
+            emoji = "🚶",
+            defaultDurationSeconds = 15 * 60,
+            note = "S'aérer les idées",
+            category = ActionCategory.SPORT,
+        ),
+
+        // Maison & Organisation
         CatalogAction(
             id = "make_bed",
             title = "Faire son lit",
             emoji = "🛏️",
             defaultDurationSeconds = 2 * 60,
-            note = "Un premier petit geste apaisant",
+            note = "Un petit geste apaisant",
+            category = ActionCategory.MAISON,
+            featuredInOnboarding = true,
+        ),
+        CatalogAction(
+            id = "tidy_10",
+            title = "Rangement express",
+            emoji = "🧺",
+            defaultDurationSeconds = 10 * 60,
+            note = "Remettre chaque chose à sa place sans stress",
             category = ActionCategory.MAISON,
             featuredInOnboarding = true,
         ),
         CatalogAction(
             id = "air_room",
-            title = "Aérer la chambre",
+            title = "Aérer la pièce",
             emoji = "🪟",
             defaultDurationSeconds = 2 * 60,
-            note = "Renouveler l'air frais du matin",
+            note = "Renouveler l'air frais",
             category = ActionCategory.MAISON,
         ),
         CatalogAction(
             id = "plants",
-            title = "Dire bonjour aux plantes",
+            title = "S'occuper des plantes",
             emoji = "🪴",
-            defaultDurationSeconds = 2 * 60,
+            defaultDurationSeconds = 3 * 60,
             note = "Vérifier la terre et arroser si besoin",
             category = ActionCategory.MAISON,
         ),
         CatalogAction(
-            id = "tidy",
-            title = "Petit rangement express",
-            emoji = "🧺",
+            id = "laundry",
+            title = "Lancer ou étendre une machine",
+            emoji = "🫧",
             defaultDurationSeconds = 5 * 60,
-            note = "Laisser un espace agréable pour le retour",
+            note = "",
             category = ActionCategory.MAISON,
         ),
-
-        // Préparation / Départ
         CatalogAction(
-            id = "pack_bag",
-            title = "Préparer son sac",
-            emoji = "🎒",
+            id = "desk_reset",
+            title = "Ranger son espace de travail",
+            emoji = "🗂️",
             defaultDurationSeconds = 3 * 60,
-            note = "Clés, gourde, téléphone, écouteurs",
-            category = ActionCategory.DEPART,
-            featuredInOnboarding = true,
-        ),
-        CatalogAction(
-            id = "weather",
-            title = "Vérifier la météo",
-            emoji = "🌦️",
-            defaultDurationSeconds = 60,
-            note = "Parapluie ou lunettes de soleil ?",
-            category = ActionCategory.DEPART,
+            note = "Un bureau clair pour être sereine",
+            category = ActionCategory.MAISON,
         ),
     )
 
@@ -226,12 +301,12 @@ object ActionCatalog {
         get() = items.filter { it.featuredInOnboarding }
 
     val routineEmojis: List<String> = listOf(
-        "☀️", "🌤️", "🌸", "☕", "🌿", "✨", "🥐", "⚡", "🌙", "🪴", "💛", "🦋"
+        "☀️", "🌙", "🌤️", "🌸", "☕", "🍵", "🌿", "✨", "🧘", "🏡", "⚡", "💛"
     )
 
     val actionEmojis: List<String> = listOf(
-        "💧", "☕", "🥐", "🍋", "🧘", "🌤️", "🫧", "🚿", "🪥", "👚",
-        "🌸", "🌬️", "📓", "📖", "✨", "🎵", "🛏️", "🪟", "🪴", "🧺",
-        "🎒", "🌦️", "💊", "🍵", "🧴", "💄", "🎧", "🐾", "🚶", "💌"
+        "💧", "☕", "🍵", "🥐", "🍋", "🧘", "🌤️", "🫧", "🚿", "🪥",
+        "👚", "🧴", "🌸", "🌬️", "📓", "📖", "✨", "🎵", "🌙", "🕯️",
+        "📵", "💛", "🛏️", "🪟", "🪴", "🧺", "🎒", "🗂️", "🚶", "🐾"
     )
 }

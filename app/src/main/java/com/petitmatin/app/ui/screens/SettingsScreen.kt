@@ -289,7 +289,7 @@ fun SettingsScreen(
                     is UpdateState.ReadyToInstall -> {
                         Text(
                             text = if (updateState.needsInstallPermission) {
-                                "Autorise « Petit Matin » à installer des applications dans les paramètres qui viennent de s'ouvrir, puis touche le bouton ci-dessous."
+                                "Autorise « Cocon » à installer des applications dans les paramètres qui viennent de s'ouvrir, puis touche le bouton ci-dessous."
                             } else {
                                 "Mise à jour v${updateState.update.versionName} téléchargée et prête !"
                             },
@@ -357,12 +357,12 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "☀️ Petit Matin • v${BuildConfig.VERSION_NAME}",
+                        text = "✨ Cocon • v${BuildConfig.VERSION_NAME}",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Une petite application simple, sans compte et sans pression, pour démarrer la journée à ton rythme.",
+                        text = "Une petite application simple, sans compte et sans pression, pour tes routines du matin, de la journée ou du soir.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

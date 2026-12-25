@@ -31,7 +31,7 @@ object NotificationHelper {
             "Routine en cours",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Affiche le chronomètre de votre routine du matin en arrière-plan"
+            description = "Affiche le chronomètre de ta routine en arrière-plan"
             setShowBadge(false)
         }
 
@@ -47,10 +47,10 @@ object NotificationHelper {
 
         val reminderChannel = NotificationChannel(
             CHANNEL_REMINDER,
-            "Rappels du matin",
+            "Rappels de routine",
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Rappels programmés pour démarrer votre routine"
+            description = "Rappels programmés pour démarrer tes routines"
         }
 
         manager.createNotificationChannel(timerChannel)
@@ -175,7 +175,7 @@ object NotificationHelper {
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDER)
             .setSmallIcon(R.drawable.ic_stat_sun)
             .setContentTitle("$routineEmoji C'est l'heure de « $routineName »")
-            .setContentText("Touche pour démarrer ton petit matin en douceur.")
+            .setContentText("Touche pour démarrer ta routine en douceur.")
             .setAutoCancel(true)
             .setContentIntent(pending)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

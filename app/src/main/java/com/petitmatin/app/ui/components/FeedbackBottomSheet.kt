@@ -80,7 +80,7 @@ fun FeedbackBottomSheet(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Ton message a bien été envoyé pour améliorer Petit Matin tout en douceur.",
+                        text = "Ton message a bien été envoyé pour améliorer Cocon tout en douceur.",
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

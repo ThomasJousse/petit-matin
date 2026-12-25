@@ -62,10 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.petitmatin.app.timer.StepStatus
 import com.petitmatin.app.timer.TimerSessionState
-import com.petitmatin.app.ui.components.LittleSunMascot
+import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
+import java.time.LocalTime
 
 @Composable
 fun RoutinePlayerScreen(
@@ -475,12 +476,16 @@ private fun RoutineCompletedView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        LittleSunMascot(mood = SunMood.CELEBRATING, size = 148.dp)
+        CoconMascot(
+            mood = SunMood.CELEBRATING,
+            isEvening = LocalTime.now().hour >= 19 || state.routineEmoji == "🌙",
+            size = 148.dp,
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Beau début de journée !",
+            text = "Beau moment pris pour toi !",
             style = MaterialTheme.typography.headlineLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onBackground,
@@ -489,7 +494,7 @@ private fun RoutineCompletedView(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Tu as pris un vrai moment pour toi ce matin. Ce jour a été ajouté en douceur dans ton calendrier.",
+            text = "Tu viens de terminer ta routine à ton rythme. Elle a été ajoutée en douceur dans ton historique.",
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

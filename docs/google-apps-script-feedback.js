@@ -32,8 +32,8 @@ function doPost(e) {
     if (ownerEmail) {
       MailApp.sendEmail({
         to: ownerEmail,
-        subject: '[Petit Matin] ' + category + ' (' + version + ')',
-        body: 'Nouveau retour reçu dans Petit Matin :\n\n'
+        subject: '[Cocon] ' + category + ' (' + version + ')',
+        body: 'Nouveau retour reçu dans Cocon :\n\n'
           + 'Catégorie : ' + category + '\n'
           + 'Message :\n' + message + '\n\n'
           + 'Version : ' + version + '\n'
