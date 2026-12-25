@@ -232,7 +232,7 @@ object HabitAnalyticsCalculator {
                 val bars = (1..days).map { day ->
                     val d = ym.atDay(day)
                     val list = byDate[d].orEmpty()
-                    val show = day == 1 || day % 5 == 0 || day == days
+                    val show = day == 1 || day == days || (day % 5 == 0 && days - day >= 3)
                     ChartBar(
                         label = day.toString(),
                         showLabel = show,

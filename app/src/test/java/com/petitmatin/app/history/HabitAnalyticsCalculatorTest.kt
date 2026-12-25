@@ -73,4 +73,47 @@ class HabitAnalyticsCalculatorTest {
         assertEquals(1, monthAll.bars[24].completedCount) // Day 25 (index 24)
         assertEquals(1, monthAll.bars[24].skippedCount)
     }
+
+    @Test
+    fun monthlyChartLabelsStayWellSpacedForAllMonthLengths() {
+        val dec31 = HabitAnalyticsCalculator.buildChartSeries(
+            logs = emptyList(),
+            period = ChartPeriod.MONTH,
+            today = LocalDate.of(2026, 12, 15),
+        )
+        assertEquals(
+            listOf("1", "5", "10", "15", "20", "25", "31"),
+            dec31.bars.filter { it.showLabel }.map { it.label },
+        )
+
+        val nov30 = HabitAnalyticsCalculator.buildChartSeries(
+            logs = emptyList(),
+            period = ChartPeriod.MONTH,
+            today = LocalDate.of(2026, 11, 15),
+        )
+        assertEquals(
+            listOf("1", "5", "10", "15", "20", "25", "30"),
+            nov30.bars.filter { it.showLabel }.map { it.label },
+        )
+
+        val feb28 = HabitAnalyticsCalculator.buildChartSeries(
+            logs = emptyList(),
+            period = ChartPeriod.MONTH,
+            today = LocalDate.of(2026, 2, 15),
+        )
+        assertEquals(
+            listOf("1", "5", "10", "15", "20", "25", "28"),
+            feb28.bars.filter { it.showLabel }.map { it.label },
+        )
+
+        val feb29 = HabitAnalyticsCalculator.buildChartSeries(
+            logs = emptyList(),
+            period = ChartPeriod.MONTH,
+            today = LocalDate.of(2028, 2, 15),
+        )
+        assertEquals(
+            listOf("1", "5", "10", "15", "20", "25", "29"),
+            feb29.bars.filter { it.showLabel }.map { it.label },
+        )
+    }
 }

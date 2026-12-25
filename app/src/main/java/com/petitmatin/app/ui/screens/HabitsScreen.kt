@@ -50,11 +50,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.petitmatin.app.data.local.CompletionLogWithSteps
 import com.petitmatin.app.history.ActionHabitInsight
 import com.petitmatin.app.history.ChartPeriod
@@ -445,24 +446,49 @@ private fun ActivityChartCard(
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // X-axis labels
-            Row(modifier = Modifier.fillMaxWidth()) {
-                bars.forEach { bar ->
-                    Text(
-                        text = if (bar.showLabel) bar.label else "",
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = if (bars.size > 15) 10.sp else 12.sp,
-                            fontWeight = if (bar.isCurrent) FontWeight.Bold else FontWeight.Normal,
-                        ),
-                        color = if (bar.isCurrent) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
+            // X-axis labels positioned directly under their bar without clipping multi-digit numbers
+            val visibleLabels = remember(bars) {
+                bars.mapIndexedNotNull { index, bar ->
+                    if (bar.showLabel) index to bar else null
+                }
+            }
+            Layout(
+                content = {
+                    visibleLabels.forEach { (_, bar) ->
+                        Text(
+                            text = bar.label,
+                            maxLines = 1,
+                            softWrap = false,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = if (bars.size > 15) 11.sp else 12.sp,
+                                fontWeight = if (bar.isCurrent) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                            color = if (bar.isCurrent) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { measurables, constraints ->
+                val totalWidth = constraints.maxWidth
+                val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+                val placeables = measurables.map { it.measure(childConstraints) }
+                val totalHeight = placeables.maxOfOrNull { it.height } ?: 0
+                val count = bars.size.coerceAtLeast(1)
+                val slotWidth = totalWidth.toFloat() / count
+
+                layout(totalWidth, totalHeight) {
+                    placeables.forEachIndexed { i, placeable ->
+                        val barIndex = visibleLabels[i].first
+                        val centerX = ((barIndex + 0.5f) * slotWidth).roundToInt()
+                        val x = (centerX - placeable.width / 2)
+                            .coerceIn(0, (totalWidth - placeable.width).coerceAtLeast(0))
+                        val y = (totalHeight - placeable.height) / 2
+                        placeable.placeRelative(x, y)
+                    }
                 }
             }
         }
