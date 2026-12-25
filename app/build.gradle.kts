@@ -39,8 +39,8 @@ android {
         applicationId = "com.petitmatin.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "2.4.4"
+        versionCode = 15
+        versionName = "2.4.5"
 
         buildConfigField(
             "String",
