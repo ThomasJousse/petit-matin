@@ -37,8 +37,8 @@ import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.CatalogAction
 import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.SunMood
+import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
-import java.time.LocalTime
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -88,7 +88,7 @@ fun OnboardingScreen(
             ) {
                 CoconMascot(
                     mood = SunMood.SLEEPY,
-                    isEvening = LocalTime.now().hour >= 19,
+                    isEvening = SunTimesCalculator.isMoonTime(),
                     size = 104.dp,
                 )
 

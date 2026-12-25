@@ -72,9 +72,9 @@ import com.petitmatin.app.timer.StepStatus
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.SunMood
+import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
-import java.time.LocalTime
 
 @Composable
 fun RoutinePlayerScreen(
@@ -579,7 +579,7 @@ private fun RoutineCompletedView(
     ) {
         CoconMascot(
             mood = SunMood.CELEBRATING,
-            isEvening = LocalTime.now().hour >= 19 || state.routineEmoji == "🌙",
+            isEvening = SunTimesCalculator.isMoonTime() || state.routineEmoji == "🌙",
             size = 148.dp,
         )
 

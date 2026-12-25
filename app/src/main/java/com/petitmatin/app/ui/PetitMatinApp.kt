@@ -12,8 +12,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Spa
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -52,6 +53,8 @@ import com.petitmatin.app.ui.screens.RoutinePlayerScreen
 import com.petitmatin.app.ui.screens.SettingsScreen
 import com.petitmatin.app.ui.theme.PetitMatinTheme
 import com.petitmatin.app.update.UpdateState
+import com.petitmatin.app.util.SunTimesCalculator
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private object Routes {
@@ -180,6 +183,13 @@ fun PetitMatinApp(
         }
 
         val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.HISTORY, Routes.HABITS, Routes.SETTINGS)
+        var isMoonTime by remember { mutableStateOf(SunTimesCalculator.isMoonTime()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(60_000L)
+                isMoonTime = SunTimesCalculator.isMoonTime()
+            }
+        }
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
@@ -196,7 +206,12 @@ fun PetitMatinApp(
                                     launchSingleTop = true
                                 }
                             },
-                            icon = { Icon(Icons.Rounded.Spa, contentDescription = null) },
+                            icon = {
+                                Icon(
+                                    imageVector = if (isMoonTime) Icons.Rounded.NightsStay else Icons.Rounded.WbSunny,
+                                    contentDescription = null,
+                                )
+                            },
                             label = { Text("Routines") },
                         )
                         val hasUpdateNotice = updateState is UpdateState.Available ||

@@ -63,9 +63,11 @@ import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.EmojiPickerField
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.update.UpdateState
+import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
 import java.time.LocalTime
+import java.time.ZonedDateTime
 
 @Composable
 fun HomeScreen(
@@ -92,12 +94,12 @@ fun HomeScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
 
     val currentHour = remember(nowMillis) { LocalTime.now().hour }
-    val isEvening = currentHour >= 19
-    val currentMoment = remember(currentHour) {
+    val isAfterSunset = remember(nowMillis) { SunTimesCalculator.isMoonTime(ZonedDateTime.now()) }
+    val currentMoment = remember(currentHour, isAfterSunset) {
         when {
-            currentHour < 12 -> RoutineMoment.MORNING
-            currentHour < 19 -> RoutineMoment.DAY
-            else -> RoutineMoment.EVENING
+            currentHour in 5..11 -> RoutineMoment.MORNING
+            isAfterSunset || currentHour >= 19 -> RoutineMoment.EVENING
+            else -> RoutineMoment.DAY
         }
     }
 
@@ -111,11 +113,11 @@ fun HomeScreen(
     }
     val otherRoutines = routines.filter { it.routine.id != featuredRoutine?.routine?.id }
 
-    val (greeting, subtitle) = remember(currentHour) {
+    val (greeting, subtitle) = remember(currentHour, isAfterSunset) {
         when {
-            currentHour < 12 -> "Bonjour tout en douceur" to "Un moment calme pour bien démarrer ?"
-            currentHour < 19 -> "Belle journée à toi" to "Envie d'une petite parenthèse à ton rythme ?"
-            else -> "Douce soirée" to "Prête à entrer dans ton cocon du soir ?"
+            currentHour in 5..11 -> "Bonjour tout en douceur" to "Un moment calme pour bien démarrer ?"
+            isAfterSunset || currentHour >= 19 -> "Douce soirée" to "Prête à entrer dans ton cocon du soir ?"
+            else -> "Belle journée à toi" to "Envie d'une petite parenthèse à ton rythme ?"
         }
     }
 
@@ -144,7 +146,7 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                CoconMascot(mood = SunMood.CHEERFUL, isEvening = isEvening, size = 72.dp)
+                CoconMascot(mood = SunMood.CHEERFUL, isEvening = isAfterSunset, size = 72.dp)
             }
         }
 
