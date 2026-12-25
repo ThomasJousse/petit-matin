@@ -129,4 +129,51 @@ class TimerStateReducerTest {
         assertEquals(2, end.state.completedStepsCount)
         assertEquals(8, end.state.totalElapsedSeconds)
     }
+
+    @Test
+    fun subActionsToggleAndRecordOutcomesForHistoryAndHabits() {
+        val walkStep = TimerStep(
+            id = 10,
+            title = "Marche sur tapis",
+            emoji = "🚶",
+            plannedDurationSeconds = 1800,
+            note = "",
+            subActions = listOf(
+                TimerSubAction(id = 101, title = "Lire un livre", emoji = "📖"),
+                TimerSubAction(id = 102, title = "Regarder une vidéo", emoji = "🎬"),
+            ),
+        )
+        var state = TimerStateReducer.startFromSteps(1L, "Sport", "🚶", listOf(walkStep), autoAdvance = false)
+        // Check only "Lire un livre"
+        state = TimerStateReducer.toggleSubAction(state, 101)
+        assertTrue(state.currentStep!!.subActions[0].isChecked)
+        assertFalse(state.currentStep!!.subActions[1].isChecked)
+
+        val finished = TimerStateReducer.advanceStep(state, skipped = false)
+        assertTrue(finished.routineCompletedNow)
+        assertEquals(1, finished.state.completedStepsCount)
+        // Parent + 2 sub-actions recorded
+        assertEquals(3, finished.state.recordedSteps.size)
+        val parentOut = finished.state.recordedSteps[0]
+        val bookOut = finished.state.recordedSteps[1]
+        val videoOut = finished.state.recordedSteps[2]
+
+        assertFalse(parentOut.isSubAction)
+        assertFalse(parentOut.wasSkipped)
+
+        assertTrue(bookOut.isSubAction)
+        assertEquals("Marche sur tapis", bookOut.parentActionTitle)
+        assertFalse(bookOut.wasSkipped)
+
+        assertTrue(videoOut.isSubAction)
+        assertEquals("Marche sur tapis", videoOut.parentActionTitle)
+        assertTrue(videoOut.wasSkipped)
+    }
+
+    @Test
+    fun emojiCatalogHasAtLeast50UniqueIcons() {
+        val all = com.petitmatin.app.data.model.ActionCatalog.allActionEmojis
+        assertTrue("Expected >= 50 emojis, found ${all.size}", all.size >= 50)
+        assertEquals(all.size, all.distinct().size)
+    }
 }

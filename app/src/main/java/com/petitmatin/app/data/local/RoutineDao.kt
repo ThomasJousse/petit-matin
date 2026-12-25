@@ -70,4 +70,25 @@ interface RoutineDao {
 
     @Query("SELECT COALESCE(MAX(sortOrder), -1) FROM routine_actions WHERE routineId = :routineId")
     suspend fun getMaxActionSortOrder(routineId: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubAction(subAction: RoutineSubActionEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSubActions(subActions: List<RoutineSubActionEntity>)
+
+    @Query("DELETE FROM routine_sub_actions WHERE actionId = :actionId")
+    suspend fun deleteSubActionsForAction(actionId: Long)
+
+    @Transaction
+    suspend fun replaceSubActionsForAction(actionId: Long, subActions: List<RoutineSubActionEntity>) {
+        deleteSubActionsForAction(actionId)
+        if (subActions.isNotEmpty()) {
+            insertSubActions(
+                subActions.mapIndexed { idx, item ->
+                    item.copy(id = 0L, actionId = actionId, sortOrder = idx)
+                },
+            )
+        }
+    }
 }

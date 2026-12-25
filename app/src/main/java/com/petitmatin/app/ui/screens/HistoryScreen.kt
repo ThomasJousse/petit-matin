@@ -406,9 +406,19 @@ private fun RoutineHistoryDetailCard(
 @Composable
 private fun StepOutcomeRow(step: CompletionStepLogEntity) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = if (step.isSubAction) 22.dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (step.isSubAction) {
+            Text(
+                text = "↳",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
         Text(step.actionEmoji, style = MaterialTheme.typography.bodyLarge)
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -425,7 +435,7 @@ private fun StepOutcomeRow(step: CompletionStepLogEntity) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!step.wasSkipped && step.actualDurationSeconds > 0) {
+            if (!step.isSubAction && !step.wasSkipped && step.actualDurationSeconds > 0) {
                 Text(
                     text = TimeFormatters.formatDurationShort(step.actualDurationSeconds),
                     style = MaterialTheme.typography.labelMedium,

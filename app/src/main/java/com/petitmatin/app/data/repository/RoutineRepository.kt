@@ -8,6 +8,7 @@ import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineDao
 import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineMoment
+import com.petitmatin.app.data.local.RoutineSubActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.CatalogAction
@@ -152,9 +153,10 @@ class RoutineRepository(
         emoji: String,
         durationSeconds: Int,
         note: String,
+        subActions: List<Pair<String, String>> = emptyList(), // (emoji, title)
     ): Long {
         val nextOrder = routineDao.getMaxActionSortOrder(routineId) + 1
-        return routineDao.insertAction(
+        val actionId = routineDao.insertAction(
             RoutineActionEntity(
                 routineId = routineId,
                 title = title.trim(),
@@ -165,10 +167,42 @@ class RoutineRepository(
                 isEnabled = true,
             ),
         )
+        if (subActions.isNotEmpty()) {
+            routineDao.replaceSubActionsForAction(
+                actionId = actionId,
+                subActions = subActions.mapIndexed { idx, (subEmoji, subTitle) ->
+                    RoutineSubActionEntity(
+                        actionId = actionId,
+                        title = subTitle.trim(),
+                        emoji = subEmoji.ifEmpty { "✨" },
+                        sortOrder = idx,
+                    )
+                },
+            )
+        }
+        return actionId
     }
 
     suspend fun updateAction(action: RoutineActionEntity) {
         routineDao.updateAction(action)
+    }
+
+    suspend fun updateActionWithSubActions(
+        action: RoutineActionEntity,
+        subActions: List<Pair<String, String>>,
+    ) {
+        routineDao.updateAction(action)
+        routineDao.replaceSubActionsForAction(
+            actionId = action.id,
+            subActions = subActions.mapIndexed { idx, (subEmoji, subTitle) ->
+                RoutineSubActionEntity(
+                    actionId = action.id,
+                    title = subTitle.trim(),
+                    emoji = subEmoji.ifEmpty { "✨" },
+                    sortOrder = idx,
+                )
+            },
+        )
     }
 
     suspend fun deleteAction(action: RoutineActionEntity) {
@@ -212,6 +246,8 @@ class RoutineRepository(
                 actualDurationSeconds = outcome.actualDurationSeconds,
                 wasSkipped = outcome.wasSkipped,
                 stepOrder = index,
+                isSubAction = outcome.isSubAction,
+                parentActionTitle = outcome.parentActionTitle,
             )
         }
         completionDao.insertLogWithSteps(log, stepEntities)

@@ -24,12 +24,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -81,11 +84,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.petitmatin.app.data.local.RoutineActionEntity
+import com.petitmatin.app.data.local.RoutineActionWithSubActions
 import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.ActionCategory
+import com.petitmatin.app.ui.components.EmojiPickerDialog
+import com.petitmatin.app.ui.components.EmojiPickerField
 import com.petitmatin.app.util.TimeFormatters
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -98,8 +104,9 @@ fun RoutineEditorScreen(
     onSetDefault: (Long) -> Unit,
     onDeleteRoutine: (RoutineEntity) -> Unit,
     onStartRoutine: (RoutineWithActions) -> Unit,
-    onAddAction: (title: String, emoji: String, durationSeconds: Int, note: String) -> Unit,
+    onAddAction: (title: String, emoji: String, durationSeconds: Int, note: String, subActions: List<Pair<String, String>>) -> Unit,
     onUpdateAction: (RoutineActionEntity) -> Unit,
+    onUpdateActionWithSubActions: (RoutineActionEntity, List<Pair<String, String>>) -> Unit,
     onDeleteAction: (RoutineActionEntity) -> Unit,
     onReorderActions: (List<RoutineActionEntity>) -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -112,22 +119,22 @@ fun RoutineEditorScreen(
     }
 
     val routine = routineWithActions.routine
-    val actions = routineWithActions.sortedActions
+    val actionsWithSub = routineWithActions.sortedActionsWithSubActions
     val listState = rememberLazyListState()
     val haptic = LocalHapticFeedback.current
 
-    var localActions by remember { mutableStateOf(actions) }
+    var localActions by remember { mutableStateOf(actionsWithSub) }
     var draggedActionId by remember { mutableStateOf<Long?>(null) }
     var draggedOffsetY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(actions, draggedActionId) {
+    LaunchedEffect(actionsWithSub, draggedActionId) {
         if (draggedActionId == null) {
-            localActions = actions
+            localActions = actionsWithSub
         }
     }
 
     var showAddSheet by remember { mutableStateOf(false) }
-    var editingAction by remember { mutableStateOf<RoutineActionEntity?>(null) }
+    var editingActionItem by remember { mutableStateOf<RoutineActionWithSubActions?>(null) }
     var showEditRoutineDialog by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -361,10 +368,12 @@ fun RoutineEditorScreen(
                     }
                 }
             } else {
-                itemsIndexed(localActions, key = { _, a -> a.id }) { _, action ->
+                itemsIndexed(localActions, key = { _, item -> item.action.id }) { _, item ->
+                    val action = item.action
                     val isDragging = draggedActionId == action.id
                     ActionEditorRow(
                         action = action,
+                        subActionsCount = item.sortedSubActions.size,
                         isDragging = isDragging,
                         dragOffsetY = if (isDragging) draggedOffsetY else 0f,
                         onDragStart = {
@@ -376,7 +385,7 @@ fun RoutineEditorScreen(
                             if (draggedActionId != action.id) return@ActionEditorRow
                             draggedOffsetY += deltaY
 
-                            val currentIdx = localActions.indexOfFirst { it.id == action.id }
+                            val currentIdx = localActions.indexOfFirst { it.action.id == action.id }
                             if (currentIdx == -1) return@ActionEditorRow
 
                             val visible = listState.layoutInfo.visibleItemsInfo
@@ -385,12 +394,12 @@ fun RoutineEditorScreen(
 
                             // Check swap with previous item
                             if (currentIdx > 0) {
-                                val prevAction = localActions[currentIdx - 1]
-                                val prevInfo = visible.firstOrNull { it.key == prevAction.id }
+                                val prevItem = localActions[currentIdx - 1]
+                                val prevInfo = visible.firstOrNull { it.key == prevItem.action.id }
                                 if (prevInfo != null && currentCenter < prevInfo.offset + prevInfo.size / 2f) {
                                     val mutable = localActions.toMutableList()
-                                    mutable.removeAt(currentIdx)
-                                    mutable.add(currentIdx - 1, action)
+                                    val moved = mutable.removeAt(currentIdx)
+                                    mutable.add(currentIdx - 1, moved)
                                     localActions = mutable
                                     draggedOffsetY += (currentInfo.offset - prevInfo.offset)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -400,12 +409,12 @@ fun RoutineEditorScreen(
 
                             // Check swap with next item
                             if (currentIdx < localActions.lastIndex) {
-                                val nextAction = localActions[currentIdx + 1]
-                                val nextInfo = visible.firstOrNull { it.key == nextAction.id }
+                                val nextItem = localActions[currentIdx + 1]
+                                val nextInfo = visible.firstOrNull { it.key == nextItem.action.id }
                                 if (nextInfo != null && currentCenter > nextInfo.offset + nextInfo.size / 2f) {
                                     val mutable = localActions.toMutableList()
-                                    mutable.removeAt(currentIdx)
-                                    mutable.add(currentIdx + 1, action)
+                                    val moved = mutable.removeAt(currentIdx)
+                                    mutable.add(currentIdx + 1, moved)
                                     localActions = mutable
                                     draggedOffsetY -= (nextInfo.offset - currentInfo.offset)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -414,7 +423,7 @@ fun RoutineEditorScreen(
                         },
                         onDragEnd = {
                             if (draggedActionId == action.id) {
-                                val finalOrder = localActions
+                                val finalOrder = localActions.map { it.action }
                                 draggedActionId = null
                                 draggedOffsetY = 0f
                                 onReorderActions(finalOrder)
@@ -423,7 +432,7 @@ fun RoutineEditorScreen(
                         onToggleEnabled = { enabled ->
                             onUpdateAction(action.copy(isEnabled = enabled))
                         },
-                        onClick = { editingAction = action },
+                        onClick = { editingActionItem = item },
                     )
                 }
             }
@@ -434,24 +443,24 @@ fun RoutineEditorScreen(
     if (showAddSheet) {
         AddActionBottomSheet(
             onDismiss = { showAddSheet = false },
-            onAddAction = { title, emoji, seconds, note ->
-                onAddAction(title, emoji, seconds, note)
+            onAddAction = { title, emoji, seconds, note, subs ->
+                onAddAction(title, emoji, seconds, note, subs)
             },
         )
     }
 
     // Edit existing action Bottom Sheet
-    editingAction?.let { action ->
+    editingActionItem?.let { item ->
         EditActionBottomSheet(
-            action = action,
-            onDismiss = { editingAction = null },
-            onSave = { updated ->
-                onUpdateAction(updated)
-                editingAction = null
+            actionWithSubActions = item,
+            onDismiss = { editingActionItem = null },
+            onSave = { updated, subActions ->
+                onUpdateActionWithSubActions(updated, subActions)
+                editingActionItem = null
             },
             onDelete = {
-                onDeleteAction(action)
-                editingAction = null
+                onDeleteAction(item.action)
+                editingActionItem = null
             },
         )
     }
@@ -640,6 +649,7 @@ private fun ReminderConfigCard(
 @Composable
 private fun ActionEditorRow(
     action: RoutineActionEntity,
+    subActionsCount: Int,
     isDragging: Boolean,
     dragOffsetY: Float,
     onDragStart: () -> Unit,
@@ -734,11 +744,29 @@ private fun ActionEditorRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = TimeFormatters.formatDurationShort(action.durationSeconds),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = TimeFormatters.formatDurationShort(action.durationSeconds),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    if (subActionsCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = if (subActionsCount == 1) "↳ 1 sous-action" else "↳ $subActionsCount sous-actions",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                }
                 if (action.note.isNotBlank()) {
                     Text(
                         text = action.note,
@@ -762,7 +790,7 @@ private fun ActionEditorRow(
 @Composable
 private fun AddActionBottomSheet(
     onDismiss: () -> Unit,
-    onAddAction: (title: String, emoji: String, durationSeconds: Int, note: String) -> Unit,
+    onAddAction: (title: String, emoji: String, durationSeconds: Int, note: String, subActions: List<Pair<String, String>>) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Idées, 1 = Libre
@@ -774,6 +802,7 @@ private fun AddActionBottomSheet(
     var customMinutes by remember { mutableIntStateOf(5) }
     var customSeconds by remember { mutableIntStateOf(0) }
     var customNote by remember { mutableStateOf("") }
+    var customSubActions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -849,7 +878,7 @@ private fun AddActionBottomSheet(
                         val justAdded = item.id in addedIds
                         Surface(
                             onClick = {
-                                onAddAction(item.title, item.emoji, item.defaultDurationSeconds, item.note)
+                                onAddAction(item.title, item.emoji, item.defaultDurationSeconds, item.note, emptyList())
                                 addedIds = addedIds + item.id
                             },
                             shape = RoundedCornerShape(18.dp),
@@ -902,6 +931,7 @@ private fun AddActionBottomSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -909,36 +939,16 @@ private fun AddActionBottomSheet(
                         value = customTitle,
                         onValueChange = { customTitle = it },
                         label = { Text("Nom de l'action") },
-                        placeholder = { Text("Ex. Boire un matcha, Câlin au chat…") },
+                        placeholder = { Text("Ex. Marche sur tapis, Matcha, Câlin au chat…") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                     )
 
-                    Text(
-                        text = "Icône",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    EmojiPickerField(
+                        selectedEmoji = customEmoji,
+                        onEmojiSelected = { customEmoji = it },
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ActionCatalog.actionEmojis) { emoji ->
-                            val selected = emoji == customEmoji
-                            Surface(
-                                onClick = { customEmoji = emoji },
-                                shape = CircleShape,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                                border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                            ) {
-                                Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                    Text(emoji, style = MaterialTheme.typography.titleMedium)
-                                }
-                            }
-                        }
-                    }
 
                     DurationPickerSection(
                         minutes = customMinutes,
@@ -958,11 +968,16 @@ private fun AddActionBottomSheet(
                         shape = RoundedCornerShape(16.dp),
                     )
 
-                    val totalSec = (customMinutes * 60 + customSeconds).coerceAtLeast(10)
+                    SubActionsEditorSection(
+                        subActions = customSubActions,
+                        onChange = { customSubActions = it },
+                    )
+
+                    val totalSec = (customMinutes * 60 + customSeconds).coerceAtLeast(15)
                     Button(
                         onClick = {
                             if (customTitle.isNotBlank()) {
-                                onAddAction(customTitle, customEmoji, totalSec, customNote)
+                                onAddAction(customTitle, customEmoji, totalSec, customNote, customSubActions)
                                 onDismiss()
                             }
                         },
@@ -983,17 +998,21 @@ private fun AddActionBottomSheet(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditActionBottomSheet(
-    action: RoutineActionEntity,
+    actionWithSubActions: RoutineActionWithSubActions,
     onDismiss: () -> Unit,
-    onSave: (RoutineActionEntity) -> Unit,
+    onSave: (RoutineActionEntity, List<Pair<String, String>>) -> Unit,
     onDelete: () -> Unit,
 ) {
+    val action = actionWithSubActions.action
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember(action.id) { mutableStateOf(action.title) }
     var emoji by remember(action.id) { mutableStateOf(action.emoji) }
     var minutes by remember(action.id) { mutableIntStateOf(action.durationSeconds / 60) }
     var seconds by remember(action.id) { mutableIntStateOf(action.durationSeconds % 60) }
     var note by remember(action.id) { mutableStateOf(action.note) }
+    var subActions by remember(action.id) {
+        mutableStateOf(actionWithSubActions.sortedSubActions.map { it.emoji to it.title })
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1004,6 +1023,7 @@ private fun EditActionBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1028,25 +1048,10 @@ private fun EditActionBottomSheet(
                 shape = RoundedCornerShape(16.dp),
             )
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ActionCatalog.actionEmojis) { itemEmoji ->
-                    val selected = itemEmoji == emoji
-                    Surface(
-                        onClick = { emoji = itemEmoji },
-                        shape = CircleShape,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surface
-                        },
-                        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                    ) {
-                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                            Text(itemEmoji, style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-            }
+            EmojiPickerField(
+                selectedEmoji = emoji,
+                onEmojiSelected = { emoji = it },
+            )
 
             DurationPickerSection(
                 minutes = minutes,
@@ -1066,9 +1071,14 @@ private fun EditActionBottomSheet(
                 shape = RoundedCornerShape(16.dp),
             )
 
+            SubActionsEditorSection(
+                subActions = subActions,
+                onChange = { subActions = it },
+            )
+
             Button(
                 onClick = {
-                    val total = (minutes * 60 + seconds).coerceAtLeast(10)
+                    val total = (minutes * 60 + seconds).coerceAtLeast(15)
                     onSave(
                         action.copy(
                             title = title.trim().ifEmpty { action.title },
@@ -1076,6 +1086,7 @@ private fun EditActionBottomSheet(
                             durationSeconds = total,
                             note = note.trim(),
                         ),
+                        subActions,
                     )
                 },
                 modifier = Modifier
@@ -1087,6 +1098,247 @@ private fun EditActionBottomSheet(
             }
         }
     }
+}
+
+@Composable
+private fun SubActionsEditorSection(
+    subActions: List<Pair<String, String>>,
+    onChange: (List<Pair<String, String>>) -> Unit,
+) {
+    var draftEmoji by remember { mutableStateOf("📖") }
+    var draftTitle by remember { mutableStateOf("") }
+    var showDraftEmojiPicker by remember { mutableStateOf(false) }
+    var showCatalogDialog by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Sous-actions (optionnel)",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        text = "À cocher pendant cette étape (ex. lire ou regarder une vidéo pendant une marche).",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { showCatalogDialog = true }) {
+                    Text("Idées")
+                }
+            }
+
+            if (subActions.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    subActions.forEachIndexed { idx, (subEmoji, subTitle) ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(subEmoji, style = MaterialTheme.typography.bodyLarge)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = subTitle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        onChange(subActions.filterIndexed { i, _ -> i != idx })
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Retirer",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Surface(
+                    onClick = { showDraftEmojiPicker = true },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(draftEmoji, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+                OutlinedTextField(
+                    value = draftTitle,
+                    onValueChange = { draftTitle = it },
+                    placeholder = { Text("Ajouter une sous-action…") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                IconButton(
+                    onClick = {
+                        val cleaned = draftTitle.trim()
+                        if (cleaned.isNotEmpty()) {
+                            onChange(subActions + (draftEmoji to cleaned))
+                            draftTitle = ""
+                        }
+                    },
+                    enabled = draftTitle.isNotBlank(),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Ajouter la sous-action",
+                        tint = if (draftTitle.isNotBlank()) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDraftEmojiPicker) {
+        EmojiPickerDialog(
+            selectedEmoji = draftEmoji,
+            onDismiss = { showDraftEmojiPicker = false },
+            onSelect = {
+                draftEmoji = it
+                showDraftEmojiPicker = false
+            },
+        )
+    }
+
+    if (showCatalogDialog) {
+        SubActionCatalogDialog(
+            onDismiss = { showCatalogDialog = false },
+            onPick = { emojiPicked, titlePicked ->
+                onChange(subActions + (emojiPicked to titlePicked))
+            },
+        )
+    }
+}
+
+@Composable
+private fun SubActionCatalogDialog(
+    onDismiss: () -> Unit,
+    onPick: (emoji: String, title: String) -> Unit,
+) {
+    var selectedCategory by remember { mutableStateOf<ActionCategory?>(null) }
+    var pickedIds by remember { mutableStateOf(setOf<String>()) }
+
+    val items = remember(selectedCategory) {
+        if (selectedCategory == null) ActionCatalog.items
+        else ActionCatalog.items.filter { it.category == selectedCategory }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Piocher une sous-action") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item {
+                        FilterChip(
+                            selected = selectedCategory == null,
+                            onClick = { selectedCategory = null },
+                            label = { Text("Toutes") },
+                        )
+                    }
+                    items(ActionCategory.entries) { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text("${cat.emoji} ${cat.label}") },
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(280.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(items, key = { it.id }) { idea ->
+                        val added = idea.id in pickedIds
+                        Surface(
+                            onClick = {
+                                onPick(idea.emoji, idea.title)
+                                pickedIds = pickedIds + idea.id
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (added) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(idea.emoji, style = MaterialTheme.typography.titleMedium)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = idea.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (added) "✓" else "+",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (added) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Terminé")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -1211,25 +1463,11 @@ private fun EditRoutineMetaDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ActionCatalog.routineEmojis) { emoji ->
-                        val chosen = emoji == selectedEmoji
-                        Surface(
-                            onClick = { selectedEmoji = emoji },
-                            shape = CircleShape,
-                            color = if (chosen) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            border = if (chosen) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                        ) {
-                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                                Text(emoji, style = MaterialTheme.typography.titleLarge)
-                            }
-                        }
-                    }
-                }
+                EmojiPickerField(
+                    selectedEmoji = selectedEmoji,
+                    label = "Icône de la routine",
+                    onEmojiSelected = { selectedEmoji = it },
+                )
             }
         },
         confirmButton = {

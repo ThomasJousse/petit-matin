@@ -67,6 +67,27 @@ data class RoutineActionEntity(
     val isEnabled: Boolean = true,
 )
 
+@Entity(
+    tableName = "routine_sub_actions",
+    foreignKeys = [
+        ForeignKey(
+            entity = RoutineActionEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["actionId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index(value = ["actionId"])],
+)
+data class RoutineSubActionEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val actionId: Long,
+    val title: String,
+    val emoji: String = "✨",
+    val sortOrder: Int = 0,
+)
+
 @Entity(tableName = "completion_logs")
 data class CompletionLogEntity(
     @PrimaryKey(autoGenerate = true)
@@ -104,6 +125,8 @@ data class CompletionStepLogEntity(
     val actualDurationSeconds: Int,
     val wasSkipped: Boolean,
     val stepOrder: Int,
+    val isSubAction: Boolean = false,
+    val parentActionTitle: String = "",
 )
 
 data class CompletionLogWithSteps(
@@ -118,19 +141,38 @@ data class CompletionLogWithSteps(
         get() = steps.sortedBy { it.stepOrder }
 }
 
+data class RoutineActionWithSubActions(
+    @Embedded val action: RoutineActionEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "actionId",
+    )
+    val subActions: List<RoutineSubActionEntity>,
+) {
+    val sortedSubActions: List<RoutineSubActionEntity>
+        get() = subActions.sortedBy { it.sortOrder }
+}
+
 data class RoutineWithActions(
     @Embedded val routine: RoutineEntity,
     @Relation(
+        entity = RoutineActionEntity::class,
         parentColumn = "id",
         entityColumn = "routineId",
     )
-    val actions: List<RoutineActionEntity>,
+    val actionsWithSubActions: List<RoutineActionWithSubActions>,
 ) {
+    val sortedActionsWithSubActions: List<RoutineActionWithSubActions>
+        get() = actionsWithSubActions.sortedBy { it.action.sortOrder }
+
+    val enabledActionsWithSubActions: List<RoutineActionWithSubActions>
+        get() = sortedActionsWithSubActions.filter { it.action.isEnabled }
+
     val sortedActions: List<RoutineActionEntity>
-        get() = actions.sortedBy { it.sortOrder }
+        get() = sortedActionsWithSubActions.map { it.action }
 
     val enabledActions: List<RoutineActionEntity>
-        get() = sortedActions.filter { it.isEnabled }
+        get() = enabledActionsWithSubActions.map { it.action }
 
     val totalEnabledDurationSeconds: Int
         get() = enabledActions.sumOf { it.durationSeconds }

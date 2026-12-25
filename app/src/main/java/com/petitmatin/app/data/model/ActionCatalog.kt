@@ -12,6 +12,13 @@ enum class ActionCategory(
     MAISON("Maison & Orga", "🏡"),
 }
 
+data class EmojiCategory(
+    val id: String,
+    val label: String,
+    val icon: String,
+    val emojis: List<String>,
+)
+
 data class CatalogAction(
     val id: String,
     val title: String,
@@ -141,6 +148,22 @@ object ActionCatalog {
             featuredInOnboarding = true,
         ),
         CatalogAction(
+            id = "watch_video",
+            title = "Regarder une vidéo",
+            emoji = "🎬",
+            defaultDurationSeconds = 15 * 60,
+            note = "Un épisode, un vlog ou une vidéo inspirante",
+            category = ActionCategory.ESPRIT,
+        ),
+        CatalogAction(
+            id = "podcast",
+            title = "Écouter un podcast",
+            emoji = "🎧",
+            defaultDurationSeconds = 15 * 60,
+            note = "Un moment d'écoute tranquille",
+            category = ActionCategory.ESPRIT,
+        ),
+        CatalogAction(
             id = "journal",
             title = "Écrire quelques lignes",
             emoji = "📓",
@@ -220,6 +243,14 @@ object ActionCatalog {
             featuredInOnboarding = true,
         ),
         CatalogAction(
+            id = "treadmill_walk",
+            title = "Marche sur tapis",
+            emoji = "🚶",
+            defaultDurationSeconds = 30 * 60,
+            note = "Parfait avec un livre, une vidéo ou un podcast",
+            category = ActionCategory.SPORT,
+        ),
+        CatalogAction(
             id = "warmup",
             title = "Échauffement articulaire",
             emoji = "🌸",
@@ -238,7 +269,7 @@ object ActionCatalog {
         CatalogAction(
             id = "walk",
             title = "Petite marche",
-            emoji = "🚶",
+            emoji = "👟",
             defaultDurationSeconds = 15 * 60,
             note = "S'aérer les idées",
             category = ActionCategory.SPORT,
@@ -300,13 +331,52 @@ object ActionCatalog {
     val onboardingIdeas: List<CatalogAction>
         get() = items.filter { it.featuredInOnboarding }
 
-    val routineEmojis: List<String> = listOf(
-        "☀️", "🌙", "🌤️", "🌸", "☕", "🍵", "🌿", "✨", "🧘", "🏡", "⚡", "💛"
+    /**
+     * 72 icônes/emojis soigneusement choisis dans l'univers doux de Cocon, organisés en 6 thèmes.
+     */
+    val emojiCategories: List<EmojiCategory> = listOf(
+        EmojiCategory(
+            id = "drinks_food",
+            label = "Boisson & Repas",
+            icon = "☕",
+            emojis = listOf("💧", "☕", "🍵", "🧋", "🍋", "🥐", "🥣", "🍓", "🥑", "🥗", "🍯", "🫖"),
+        ),
+        EmojiCategory(
+            id = "body_care",
+            label = "Corps & Soin",
+            icon = "🫧",
+            emojis = listOf("🫧", "🚿", "🛁", "🪥", "🧴", "💆", "💅", "💄", "👚", "🧦", "💊", "🪞"),
+        ),
+        EmojiCategory(
+            id = "sport_move",
+            label = "Sport & Marche",
+            icon = "🚶",
+            emojis = listOf("🚶", "🏃", "🧘", "🤸", "🚴", "🏋️", "🏊", "🥾", "🩰", "🎾", "⛰️", "👟"),
+        ),
+        EmojiCategory(
+            id = "read_screen",
+            label = "Lecture & Créatif",
+            icon = "📖",
+            emojis = listOf("📖", "📚", "🎬", "📺", "🎧", "🎵", "🎙️", "📓", "✍️", "🎨", "🧶", "📷"),
+        ),
+        EmojiCategory(
+            id = "calm_moments",
+            label = "Calme & Moments",
+            icon = "🌙",
+            emojis = listOf("☀️", "🌤️", "🌅", "🌙", "⭐", "☁️", "🌬️", "🕯️", "📵", "🛌", "✨", "💛"),
+        ),
+        EmojiCategory(
+            id = "home_nature",
+            label = "Maison & Nature",
+            icon = "🏡",
+            emojis = listOf("🏡", "🛏️", "🪟", "🪴", "🌸", "🌿", "🧺", "🧹", "🗂️", "🎒", "🐾", "🐱"),
+        ),
     )
 
-    val actionEmojis: List<String> = listOf(
-        "💧", "☕", "🍵", "🥐", "🍋", "🧘", "🌤️", "🫧", "🚿", "🪥",
-        "👚", "🧴", "🌸", "🌬️", "📓", "📖", "✨", "🎵", "🌙", "🕯️",
-        "📵", "💛", "🛏️", "🪟", "🪴", "🧺", "🎒", "🗂️", "🚶", "🐾"
+    val allActionEmojis: List<String> = emojiCategories.flatMap { it.emojis }
+
+    val routineEmojis: List<String> = listOf(
+        "☀️", "🌙", "🌤️", "🌸", "☕", "🍵", "🌿", "✨", "🧘", "🏡", "⚡", "💛",
+        "🚶", "📖", "🫧", "🕯️", "🪴", "☁️"
     )
 }

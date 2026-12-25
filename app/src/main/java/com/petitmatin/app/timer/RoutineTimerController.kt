@@ -85,6 +85,12 @@ class RoutineTimerController(
         advance(skipped = true)
     }
 
+    fun toggleSubAction(subActionId: Long) {
+        synchronized(stateLock) {
+            _state.value = TimerStateReducer.toggleSubAction(_state.value, subActionId)
+        }
+    }
+
     fun stopAndReset() {
         synchronized(stateLock) {
             _state.value = TimerStateReducer.reset()

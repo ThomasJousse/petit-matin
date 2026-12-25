@@ -2,12 +2,20 @@ package com.petitmatin.app.timer
 
 import com.petitmatin.app.data.local.RoutineWithActions
 
+data class TimerSubAction(
+    val id: Long,
+    val title: String,
+    val emoji: String,
+    val isChecked: Boolean = false,
+)
+
 data class TimerStep(
     val id: Long,
     val title: String,
     val emoji: String,
     val plannedDurationSeconds: Int,
     val note: String,
+    val subActions: List<TimerSubAction> = emptyList(),
 )
 
 data class StepOutcome(
@@ -16,6 +24,8 @@ data class StepOutcome(
     val plannedDurationSeconds: Int,
     val actualDurationSeconds: Int,
     val wasSkipped: Boolean,
+    val isSubAction: Boolean = false,
+    val parentActionTitle: String = "",
 )
 
 enum class StepStatus {
@@ -82,13 +92,21 @@ object TimerStateReducer {
         routineWithActions: RoutineWithActions,
         autoAdvance: Boolean,
     ): TimerSessionState {
-        val steps = routineWithActions.enabledActions.map {
+        val steps = routineWithActions.enabledActionsWithSubActions.map { item ->
             TimerStep(
-                id = it.id,
-                title = it.title,
-                emoji = it.emoji,
-                plannedDurationSeconds = it.durationSeconds.coerceAtLeast(1),
-                note = it.note,
+                id = item.action.id,
+                title = item.action.title,
+                emoji = item.action.emoji,
+                plannedDurationSeconds = item.action.durationSeconds.coerceAtLeast(1),
+                note = item.action.note,
+                subActions = item.sortedSubActions.map { sub ->
+                    TimerSubAction(
+                        id = sub.id,
+                        title = sub.title,
+                        emoji = sub.emoji,
+                        isChecked = false,
+                    )
+                },
             )
         }
         return startFromSteps(
@@ -127,6 +145,19 @@ object TimerStateReducer {
         )
     }
 
+    fun toggleSubAction(state: TimerSessionState, subActionId: Long): TimerSessionState {
+        if (!state.isActive) return state
+        val step = state.currentStep ?: return state
+        if (step.subActions.none { it.id == subActionId }) return state
+        val updatedSubActions = step.subActions.map { sub ->
+            if (sub.id == subActionId) sub.copy(isChecked = !sub.isChecked) else sub
+        }
+        val updatedSteps = state.steps.toMutableList().apply {
+            this[state.currentIndex] = step.copy(subActions = updatedSubActions)
+        }
+        return state.copy(steps = updatedSteps)
+    }
+
     fun tickOneSecond(state: TimerSessionState): TimerTransition {
         return advanceBySeconds(state, 1)
     }
@@ -157,6 +188,34 @@ object TimerStateReducer {
         )
     }
 
+    private fun buildOutcomesForStep(
+        step: TimerStep,
+        actualDurationSeconds: Int,
+        skipped: Boolean,
+    ): List<StepOutcome> {
+        val parentOutcome = StepOutcome(
+            actionTitle = step.title,
+            actionEmoji = step.emoji,
+            plannedDurationSeconds = step.plannedDurationSeconds,
+            actualDurationSeconds = actualDurationSeconds,
+            wasSkipped = skipped,
+            isSubAction = false,
+            parentActionTitle = "",
+        )
+        val subOutcomes = step.subActions.map { sub ->
+            StepOutcome(
+                actionTitle = sub.title,
+                actionEmoji = sub.emoji,
+                plannedDurationSeconds = 0,
+                actualDurationSeconds = 0,
+                wasSkipped = !sub.isChecked,
+                isSubAction = true,
+                parentActionTitle = step.title,
+            )
+        }
+        return listOf(parentOutcome) + subOutcomes
+    }
+
     private fun tickSingleSecond(state: TimerSessionState): TimerTransition {
         return when (state.status) {
             StepStatus.RUNNING -> {
@@ -172,16 +231,13 @@ object TimerStateReducer {
                         ),
                     )
                 } else {
-                    // Step just hit 0
                     if (state.autoAdvance) {
                         val currentStep = state.currentStep
                         val updatedOutcomes = if (currentStep != null) {
-                            state.recordedSteps + StepOutcome(
-                                actionTitle = currentStep.title,
-                                actionEmoji = currentStep.emoji,
-                                plannedDurationSeconds = currentStep.plannedDurationSeconds,
+                            state.recordedSteps + buildOutcomesForStep(
+                                step = currentStep,
                                 actualDurationSeconds = newStepElapsed,
-                                wasSkipped = false,
+                                skipped = false,
                             )
                         } else {
                             state.recordedSteps
@@ -279,12 +335,10 @@ object TimerStateReducer {
         if (!state.isActive) return TimerTransition(state)
         val currentStep = state.currentStep
         val updatedOutcomes = if (currentStep != null) {
-            state.recordedSteps + StepOutcome(
-                actionTitle = currentStep.title,
-                actionEmoji = currentStep.emoji,
-                plannedDurationSeconds = currentStep.plannedDurationSeconds,
+            state.recordedSteps + buildOutcomesForStep(
+                step = currentStep,
                 actualDurationSeconds = state.currentStepElapsedSeconds,
-                wasSkipped = skipped,
+                skipped = skipped,
             )
         } else {
             state.recordedSteps

@@ -350,13 +350,16 @@ fun PetitMatinApp(
                                 launchSingleTop = true
                             }
                         },
-                        onAddAction = { title, emoji, seconds, note ->
+                        onAddAction = { title, emoji, seconds, note, subActions ->
                             scope.launch {
-                                app.routineRepository.addAction(routineId, title, emoji, seconds, note)
+                                app.routineRepository.addAction(routineId, title, emoji, seconds, note, subActions)
                             }
                         },
                         onUpdateAction = { updated ->
                             scope.launch { app.routineRepository.updateAction(updated) }
+                        },
+                        onUpdateActionWithSubActions = { updated, subActions ->
+                            scope.launch { app.routineRepository.updateActionWithSubActions(updated, subActions) }
                         },
                         onDeleteAction = { action ->
                             scope.launch { app.routineRepository.deleteAction(action) }
@@ -376,6 +379,7 @@ fun PetitMatinApp(
                         onAddOneMinute = { app.timerController.addOneMinute() },
                         onCompleteStep = { app.timerController.completeCurrentStep() },
                         onSkipStep = { app.timerController.skipCurrentStep() },
+                        onToggleSubAction = { subId -> app.timerController.toggleSubAction(subId) },
                         onQuitRoutine = {
                             app.timerController.stopAndReset()
                             navController.popBackStack()

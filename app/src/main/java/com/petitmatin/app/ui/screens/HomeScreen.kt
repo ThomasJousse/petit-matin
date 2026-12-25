@@ -60,6 +60,7 @@ import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
+import com.petitmatin.app.ui.components.EmojiPickerField
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.TimeFormatters
@@ -727,33 +728,11 @@ private fun CreateRoutineDialog(
                         )
                     }
                 }
-                Text(
-                    text = "Icône",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                EmojiPickerField(
+                    selectedEmoji = selectedEmoji,
+                    label = "Icône de la routine",
+                    onEmojiSelected = { selectedEmoji = it },
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(ActionCatalog.routineEmojis) { emoji ->
-                        val isChosen = emoji == selectedEmoji
-                        Surface(
-                            onClick = { selectedEmoji = emoji },
-                            shape = CircleShape,
-                            color = if (isChosen) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            border = if (isChosen) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                        ) {
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(emoji, style = MaterialTheme.typography.titleLarge)
-                            }
-                        }
-                    }
-                }
             }
         },
         confirmButton = {

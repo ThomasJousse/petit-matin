@@ -11,10 +11,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         RoutineEntity::class,
         RoutineActionEntity::class,
+        RoutineSubActionEntity::class,
         CompletionLogEntity::class,
         CompletionStepLogEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class PetitMatinDatabase : RoomDatabase() {
@@ -53,6 +54,32 @@ abstract class PetitMatinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `routine_sub_actions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `actionId` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        FOREIGN KEY(`actionId`) REFERENCES `routine_actions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_routine_sub_actions_actionId` ON `routine_sub_actions` (`actionId`)",
+                )
+                db.execSQL(
+                    "ALTER TABLE `completion_step_logs` ADD COLUMN `isSubAction` INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE `completion_step_logs` ADD COLUMN `parentActionTitle` TEXT NOT NULL DEFAULT ''",
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: PetitMatinDatabase? = null
 
@@ -63,7 +90,7 @@ abstract class PetitMatinDatabase : RoomDatabase() {
                     PetitMatinDatabase::class.java,
                     "petit_matin.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
