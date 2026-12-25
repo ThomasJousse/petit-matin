@@ -28,7 +28,8 @@ function doPost(e) {
     sheet.appendRow([now, category, message, version, device, 'Nouveau']);
 
     // Notification email optionnelle à chaque nouveau retour
-    var ownerEmail = Session.getActiveUser().getEmail();
+    // Utiliser getEffectiveUser() (et non getActiveUser()) pour les Web Apps anonymes
+    var ownerEmail = Session.getEffectiveUser().getEmail();
     if (ownerEmail) {
       MailApp.sendEmail({
         to: ownerEmail,
