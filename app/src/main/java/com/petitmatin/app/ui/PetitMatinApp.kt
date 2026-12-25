@@ -75,8 +75,10 @@ fun PetitMatinApp(
 
     val prefsState by app.preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
     val routinesFlow = remember { app.routineRepository.observeRoutines() }
+    val customActionsFlow = remember { app.routineRepository.observeCustomActions() }
     val allLogsFlow = remember { app.routineRepository.observeAllLogsWithSteps() }
     val routines by routinesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val customActions by customActionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val allLogs by allLogsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val timerState by app.timerController.state.collectAsStateWithLifecycle()
     val updateState by app.appUpdateManager.state.collectAsStateWithLifecycle()
@@ -135,6 +137,13 @@ fun PetitMatinApp(
 
         LaunchedEffect(Unit) {
             app.appUpdateManager.checkQuietlyIfDue()
+        }
+
+        LaunchedEffect(prefs.customActionsBackfilled) {
+            if (!prefs.customActionsBackfilled) {
+                app.routineRepository.backfillExistingCustomActionsIfNeeded()
+                app.preferencesRepository.setCustomActionsBackfilled(true)
+            }
         }
 
         // Handle deep-links from persistent timer notification or scheduled morning reminder
@@ -325,6 +334,7 @@ fun PetitMatinApp(
 
                     RoutineEditorScreen(
                         routineWithActions = routineWithActions,
+                        customActions = customActions,
                         canDeleteRoutine = routines.size > 1,
                         onBack = { navController.popBackStack() },
                         onUpdateRoutine = { updated ->
@@ -353,6 +363,34 @@ fun PetitMatinApp(
                         onAddAction = { title, emoji, seconds, note, subActions ->
                             scope.launch {
                                 app.routineRepository.addAction(routineId, title, emoji, seconds, note, subActions)
+                            }
+                        },
+                        onSaveCustomActionToCatalog = { title, emoji, seconds, note, category ->
+                            scope.launch {
+                                app.routineRepository.saveCustomActionToCatalog(
+                                    title = title,
+                                    emoji = emoji,
+                                    defaultDurationSeconds = seconds,
+                                    note = note,
+                                    category = category,
+                                )
+                            }
+                        },
+                        onUpdateCustomActionAndSync = { original, title, emoji, seconds, note, category ->
+                            scope.launch {
+                                app.routineRepository.updateCustomActionAndSync(
+                                    original = original,
+                                    newTitle = title,
+                                    newEmoji = emoji,
+                                    newDefaultDurationSeconds = seconds,
+                                    newNote = note,
+                                    newCategory = category,
+                                )
+                            }
+                        },
+                        onDeleteCustomActionFromCatalog = { action ->
+                            scope.launch {
+                                app.routineRepository.deleteCustomActionFromCatalog(action)
                             }
                         },
                         onUpdateAction = { updated ->

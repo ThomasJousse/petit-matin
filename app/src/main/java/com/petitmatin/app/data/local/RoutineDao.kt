@@ -80,6 +80,19 @@ interface RoutineDao {
     @Query("DELETE FROM routine_sub_actions WHERE actionId = :actionId")
     suspend fun deleteSubActionsForAction(actionId: Long)
 
+    @Query(
+        "UPDATE routine_actions SET title = :newTitle, emoji = :newEmoji WHERE LOWER(TRIM(title)) = LOWER(TRIM(:oldTitle))",
+    )
+    suspend fun renameActionsByTitle(oldTitle: String, newTitle: String, newEmoji: String)
+
+    @Query(
+        "UPDATE routine_sub_actions SET title = :newTitle, emoji = :newEmoji WHERE LOWER(TRIM(title)) = LOWER(TRIM(:oldTitle))",
+    )
+    suspend fun renameSubActionsByTitle(oldTitle: String, newTitle: String, newEmoji: String)
+
+    @Query("SELECT * FROM routine_actions")
+    suspend fun getAllRoutineActions(): List<RoutineActionEntity>
+
     @Transaction
     suspend fun replaceSubActionsForAction(actionId: Long, subActions: List<RoutineSubActionEntity>) {
         deleteSubActionsForAction(actionId)

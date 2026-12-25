@@ -88,6 +88,19 @@ data class RoutineSubActionEntity(
     val sortOrder: Int = 0,
 )
 
+@Entity(tableName = "custom_actions")
+data class CustomActionEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    val title: String,
+    val emoji: String = "✨",
+    val defaultDurationSeconds: Int = 5 * 60,
+    val note: String = "",
+    /** ActionCategory.name */
+    val category: String = "ESPRIT",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
 @Entity(tableName = "completion_logs")
 data class CompletionLogEntity(
     @PrimaryKey(autoGenerate = true)

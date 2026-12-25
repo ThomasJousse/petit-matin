@@ -12,14 +12,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RoutineEntity::class,
         RoutineActionEntity::class,
         RoutineSubActionEntity::class,
+        CustomActionEntity::class,
         CompletionLogEntity::class,
         CompletionStepLogEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class PetitMatinDatabase : RoomDatabase() {
     abstract fun routineDao(): RoutineDao
+    abstract fun customActionDao(): CustomActionDao
     abstract fun completionDao(): CompletionDao
 
     companion object {
@@ -80,6 +82,24 @@ abstract class PetitMatinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `custom_actions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL,
+                        `defaultDurationSeconds` INTEGER NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: PetitMatinDatabase? = null
 
@@ -90,7 +110,7 @@ abstract class PetitMatinDatabase : RoomDatabase() {
                     PetitMatinDatabase::class.java,
                     "petit_matin.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

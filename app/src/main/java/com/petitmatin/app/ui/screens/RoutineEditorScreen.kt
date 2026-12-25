@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -42,6 +43,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -83,6 +85,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.petitmatin.app.data.local.CustomActionEntity
 import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineActionWithSubActions
 import com.petitmatin.app.data.local.RoutineEntity
@@ -98,6 +101,7 @@ import com.petitmatin.app.util.TimeFormatters
 @Composable
 fun RoutineEditorScreen(
     routineWithActions: RoutineWithActions?,
+    customActions: List<CustomActionEntity>,
     canDeleteRoutine: Boolean,
     onBack: () -> Unit,
     onUpdateRoutine: (RoutineEntity) -> Unit,
@@ -105,6 +109,9 @@ fun RoutineEditorScreen(
     onDeleteRoutine: (RoutineEntity) -> Unit,
     onStartRoutine: (RoutineWithActions) -> Unit,
     onAddAction: (title: String, emoji: String, durationSeconds: Int, note: String, subActions: List<Pair<String, String>>) -> Unit,
+    onSaveCustomActionToCatalog: (title: String, emoji: String, durationSeconds: Int, note: String, category: ActionCategory) -> Unit,
+    onUpdateCustomActionAndSync: (CustomActionEntity, title: String, emoji: String, durationSeconds: Int, note: String, category: ActionCategory) -> Unit,
+    onDeleteCustomActionFromCatalog: (CustomActionEntity) -> Unit,
     onUpdateAction: (RoutineActionEntity) -> Unit,
     onUpdateActionWithSubActions: (RoutineActionEntity, List<Pair<String, String>>) -> Unit,
     onDeleteAction: (RoutineActionEntity) -> Unit,
@@ -442,10 +449,14 @@ fun RoutineEditorScreen(
     // Add Action Bottom Sheet (Catalog + Custom)
     if (showAddSheet) {
         AddActionBottomSheet(
+            customActions = customActions,
             onDismiss = { showAddSheet = false },
             onAddAction = { title, emoji, seconds, note, subs ->
                 onAddAction(title, emoji, seconds, note, subs)
             },
+            onSaveCustomToCatalog = onSaveCustomActionToCatalog,
+            onUpdateCustomAndSync = onUpdateCustomActionAndSync,
+            onDeleteCustomFromCatalog = onDeleteCustomActionFromCatalog,
         )
     }
 
@@ -453,10 +464,14 @@ fun RoutineEditorScreen(
     editingActionItem?.let { item ->
         EditActionBottomSheet(
             actionWithSubActions = item,
+            customActions = customActions,
             onDismiss = { editingActionItem = null },
             onSave = { updated, subActions ->
                 onUpdateActionWithSubActions(updated, subActions)
                 editingActionItem = null
+            },
+            onSaveCustomSubToCatalog = { subEmoji, subTitle ->
+                onSaveCustomActionToCatalog(subTitle, subEmoji, 5 * 60, "", ActionCategory.ESPRIT)
             },
             onDelete = {
                 onDeleteAction(item.action)
@@ -786,23 +801,72 @@ private fun ActionEditorRow(
     }
 }
 
+private data class UnifiedCatalogEntry(
+    val key: String,
+    val title: String,
+    val emoji: String,
+    val defaultDurationSeconds: Int,
+    val note: String,
+    val category: ActionCategory,
+    val customEntity: CustomActionEntity? = null,
+)
+
+private fun buildUnifiedCatalog(customActions: List<CustomActionEntity>): List<UnifiedCatalogEntry> {
+    val customEntries = customActions.map { custom ->
+        val cat = ActionCategory.entries.firstOrNull { it.name == custom.category } ?: ActionCategory.ESPRIT
+        UnifiedCatalogEntry(
+            key = "custom_${custom.id}",
+            title = custom.title,
+            emoji = custom.emoji,
+            defaultDurationSeconds = custom.defaultDurationSeconds,
+            note = custom.note,
+            category = cat,
+            customEntity = custom,
+        )
+    }
+    val customTitleSet = customActions.map { it.title.trim().lowercase() }.toSet()
+    val builtInEntries = ActionCatalog.items
+        .filter { it.title.trim().lowercase() !in customTitleSet }
+        .map { item ->
+            UnifiedCatalogEntry(
+                key = "builtin_${item.id}",
+                title = item.title,
+                emoji = item.emoji,
+                defaultDurationSeconds = item.defaultDurationSeconds,
+                note = item.note,
+                category = item.category,
+                customEntity = null,
+            )
+        }
+    return customEntries + builtInEntries
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AddActionBottomSheet(
+    customActions: List<CustomActionEntity>,
     onDismiss: () -> Unit,
     onAddAction: (title: String, emoji: String, durationSeconds: Int, note: String, subActions: List<Pair<String, String>>) -> Unit,
+    onSaveCustomToCatalog: (title: String, emoji: String, durationSeconds: Int, note: String, category: ActionCategory) -> Unit,
+    onUpdateCustomAndSync: (CustomActionEntity, title: String, emoji: String, durationSeconds: Int, note: String, category: ActionCategory) -> Unit,
+    onDeleteCustomFromCatalog: (CustomActionEntity) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Idées, 1 = Libre
     var selectedCategory by remember { mutableStateOf<ActionCategory?>(null) }
-    var addedIds by remember { mutableStateOf(setOf<String>()) }
+    var addedKeys by remember { mutableStateOf(setOf<String>()) }
+    var editingCatalogCustom by remember { mutableStateOf<CustomActionEntity?>(null) }
 
     var customTitle by remember { mutableStateOf("") }
     var customEmoji by remember { mutableStateOf("✨") }
+    var customCategory by remember { mutableStateOf(ActionCategory.ESPRIT) }
     var customMinutes by remember { mutableIntStateOf(5) }
     var customSeconds by remember { mutableIntStateOf(0) }
     var customNote by remember { mutableStateOf("") }
+    var saveToCatalog by remember { mutableStateOf(true) }
     var customSubActions by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
+    val unifiedItems = remember(customActions) { buildUnifiedCatalog(customActions) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -862,9 +926,9 @@ private fun AddActionBottomSheet(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                val filtered = remember(selectedCategory) {
-                    if (selectedCategory == null) ActionCatalog.items
-                    else ActionCatalog.items.filter { it.category == selectedCategory }
+                val filtered = remember(unifiedItems, selectedCategory) {
+                    if (selectedCategory == null) unifiedItems
+                    else unifiedItems.filter { it.category == selectedCategory }
                 }
 
                 LazyColumn(
@@ -874,12 +938,12 @@ private fun AddActionBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = PaddingValues(bottom = 20.dp),
                 ) {
-                    items(filtered, key = { it.id }) { item ->
-                        val justAdded = item.id in addedIds
+                    items(filtered, key = { it.key }) { item ->
+                        val justAdded = item.key in addedKeys
                         Surface(
                             onClick = {
                                 onAddAction(item.title, item.emoji, item.defaultDurationSeconds, item.note, emptyList())
-                                addedIds = addedIds + item.id
+                                addedKeys = addedKeys + item.key
                             },
                             shape = RoundedCornerShape(18.dp),
                             color = if (justAdded) {
@@ -898,7 +962,31 @@ private fun AddActionBottomSheet(
                                 Text(item.emoji, style = MaterialTheme.typography.titleLarge)
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = item.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (item.customEntity != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                            ) {
+                                                Text(
+                                                    text = "Perso",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                    }
                                     Text(
                                         text = buildString {
                                             append(TimeFormatters.formatDurationShort(item.defaultDurationSeconds))
@@ -912,6 +1000,19 @@ private fun AddActionBottomSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                }
+                                if (item.customEntity != null) {
+                                    IconButton(
+                                        onClick = { editingCatalogCustom = item.customEntity },
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Edit,
+                                            contentDescription = "Modifier l'action perso",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = if (justAdded) "Ajoutée ✓" else "+ Ajouter",
@@ -950,6 +1051,23 @@ private fun AddActionBottomSheet(
                         onEmojiSelected = { customEmoji = it },
                     )
 
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Thème dans le catalogue",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(ActionCategory.entries) { cat ->
+                                FilterChip(
+                                    selected = customCategory == cat,
+                                    onClick = { customCategory = cat },
+                                    label = { Text("${cat.emoji} ${cat.label}") },
+                                )
+                            }
+                        }
+                    }
+
                     DurationPickerSection(
                         minutes = customMinutes,
                         seconds = customSeconds,
@@ -970,13 +1088,43 @@ private fun AddActionBottomSheet(
 
                     SubActionsEditorSection(
                         subActions = customSubActions,
+                        customActions = customActions,
                         onChange = { customSubActions = it },
+                        onSaveCustomSubToCatalog = { subEmoji, subTitle ->
+                            onSaveCustomToCatalog(subTitle, subEmoji, 5 * 60, "", customCategory)
+                        },
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { saveToCatalog = !saveToCatalog },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = saveToCatalog,
+                            onCheckedChange = { saveToCatalog = it },
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Enregistrer dans mes actions réutilisables",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
 
                     val totalSec = (customMinutes * 60 + customSeconds).coerceAtLeast(15)
                     Button(
                         onClick = {
                             if (customTitle.isNotBlank()) {
+                                if (saveToCatalog) {
+                                    onSaveCustomToCatalog(
+                                        customTitle,
+                                        customEmoji,
+                                        totalSec,
+                                        customNote,
+                                        customCategory,
+                                    )
+                                }
                                 onAddAction(customTitle, customEmoji, totalSec, customNote, customSubActions)
                                 onDismiss()
                             }
@@ -993,14 +1141,123 @@ private fun AddActionBottomSheet(
             }
         }
     }
+
+    editingCatalogCustom?.let { custom ->
+        EditCustomCatalogActionDialog(
+            customAction = custom,
+            onDismiss = { editingCatalogCustom = null },
+            onSave = { title, emoji, seconds, note, category ->
+                onUpdateCustomAndSync(custom, title, emoji, seconds, note, category)
+                editingCatalogCustom = null
+            },
+            onDelete = {
+                onDeleteCustomFromCatalog(custom)
+                editingCatalogCustom = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun EditCustomCatalogActionDialog(
+    customAction: CustomActionEntity,
+    onDismiss: () -> Unit,
+    onSave: (title: String, emoji: String, durationSeconds: Int, note: String, category: ActionCategory) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var title by remember(customAction.id) { mutableStateOf(customAction.title) }
+    var emoji by remember(customAction.id) { mutableStateOf(customAction.emoji) }
+    var minutes by remember(customAction.id) { mutableIntStateOf(customAction.defaultDurationSeconds / 60) }
+    var seconds by remember(customAction.id) { mutableIntStateOf(customAction.defaultDurationSeconds % 60) }
+    var note by remember(customAction.id) { mutableStateOf(customAction.note) }
+    var category by remember(customAction.id) {
+        mutableStateOf(
+            ActionCategory.entries.firstOrNull { it.name == customAction.category } ?: ActionCategory.ESPRIT,
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Modifier l'action perso") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Le nouveau nom et la nouvelle icône seront synchronisés dans toutes tes routines et ton historique pour garder des stats cohérentes.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Nom") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                EmojiPickerField(
+                    selectedEmoji = emoji,
+                    onEmojiSelected = { emoji = it },
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(ActionCategory.entries) { cat ->
+                        FilterChip(
+                            selected = category == cat,
+                            onClick = { category = cat },
+                            label = { Text("${cat.emoji} ${cat.label}") },
+                        )
+                    }
+                }
+                DurationPickerSection(
+                    minutes = minutes,
+                    seconds = seconds,
+                    onChange = { m, s ->
+                        minutes = m
+                        seconds = s
+                    },
+                )
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = { Text("Note par défaut") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                TextButton(onClick = onDelete) {
+                    Text("Retirer du catalogue réutilisable", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val total = (minutes * 60 + seconds).coerceAtLeast(15)
+                    onSave(title, emoji, total, note, category)
+                },
+                enabled = title.isNotBlank(),
+            ) {
+                Text("Synchroniser")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annuler")
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun EditActionBottomSheet(
     actionWithSubActions: RoutineActionWithSubActions,
+    customActions: List<CustomActionEntity>,
     onDismiss: () -> Unit,
     onSave: (RoutineActionEntity, List<Pair<String, String>>) -> Unit,
+    onSaveCustomSubToCatalog: (emoji: String, title: String) -> Unit,
     onDelete: () -> Unit,
 ) {
     val action = actionWithSubActions.action
@@ -1073,7 +1330,9 @@ private fun EditActionBottomSheet(
 
             SubActionsEditorSection(
                 subActions = subActions,
+                customActions = customActions,
                 onChange = { subActions = it },
+                onSaveCustomSubToCatalog = onSaveCustomSubToCatalog,
             )
 
             Button(
@@ -1103,10 +1362,13 @@ private fun EditActionBottomSheet(
 @Composable
 private fun SubActionsEditorSection(
     subActions: List<Pair<String, String>>,
+    customActions: List<CustomActionEntity>,
     onChange: (List<Pair<String, String>>) -> Unit,
+    onSaveCustomSubToCatalog: (emoji: String, title: String) -> Unit,
 ) {
     var draftEmoji by remember { mutableStateOf("📖") }
     var draftTitle by remember { mutableStateOf("") }
+    var saveSubToCatalog by remember { mutableStateOf(true) }
     var showDraftEmojiPicker by remember { mutableStateOf(false) }
     var showCatalogDialog by remember { mutableStateOf(false) }
 
@@ -1210,6 +1472,9 @@ private fun SubActionsEditorSection(
                         val cleaned = draftTitle.trim()
                         if (cleaned.isNotEmpty()) {
                             onChange(subActions + (draftEmoji to cleaned))
+                            if (saveSubToCatalog) {
+                                onSaveCustomSubToCatalog(draftEmoji, cleaned)
+                            }
                             draftTitle = ""
                         }
                     },
@@ -1225,6 +1490,25 @@ private fun SubActionsEditorSection(
                         },
                     )
                 }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { saveSubToCatalog = !saveSubToCatalog },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = saveSubToCatalog,
+                    onCheckedChange = { saveSubToCatalog = it },
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Enregistrer aussi la sous-action dans le catalogue",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -1242,6 +1526,7 @@ private fun SubActionsEditorSection(
 
     if (showCatalogDialog) {
         SubActionCatalogDialog(
+            customActions = customActions,
             onDismiss = { showCatalogDialog = false },
             onPick = { emojiPicked, titlePicked ->
                 onChange(subActions + (emojiPicked to titlePicked))
@@ -1252,15 +1537,17 @@ private fun SubActionsEditorSection(
 
 @Composable
 private fun SubActionCatalogDialog(
+    customActions: List<CustomActionEntity>,
     onDismiss: () -> Unit,
     onPick: (emoji: String, title: String) -> Unit,
 ) {
     var selectedCategory by remember { mutableStateOf<ActionCategory?>(null) }
-    var pickedIds by remember { mutableStateOf(setOf<String>()) }
+    var pickedKeys by remember { mutableStateOf(setOf<String>()) }
 
-    val items = remember(selectedCategory) {
-        if (selectedCategory == null) ActionCatalog.items
-        else ActionCatalog.items.filter { it.category == selectedCategory }
+    val unifiedItems = remember(customActions) { buildUnifiedCatalog(customActions) }
+    val items = remember(unifiedItems, selectedCategory) {
+        if (selectedCategory == null) unifiedItems
+        else unifiedItems.filter { it.category == selectedCategory }
     }
 
     AlertDialog(
@@ -1291,12 +1578,12 @@ private fun SubActionCatalogDialog(
                         .height(280.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    items(items, key = { it.id }) { idea ->
-                        val added = idea.id in pickedIds
+                    items(items, key = { it.key }) { idea ->
+                        val added = idea.key in pickedKeys
                         Surface(
                             onClick = {
                                 onPick(idea.emoji, idea.title)
-                                pickedIds = pickedIds + idea.id
+                                pickedKeys = pickedKeys + idea.key
                             },
                             shape = RoundedCornerShape(14.dp),
                             color = if (added) {
@@ -1318,6 +1605,14 @@ private fun SubActionCatalogDialog(
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
+                                if (idea.customEntity != null) {
+                                    Text(
+                                        text = "Perso",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    )
+                                }
                                 Text(
                                     text = if (added) "✓" else "+",
                                     style = MaterialTheme.typography.labelLarge,

@@ -32,6 +32,7 @@ data class UserPreferences(
     val chimeSound: ChimeSound = ChimeSound.CARILLON,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val lastUpdateCheckMillis: Long = 0L,
+    val customActionsBackfilled: Boolean = false,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -42,6 +43,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CHIME_SOUND = stringPreferencesKey("chime_sound")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val CUSTOM_ACTIONS_BACKFILLED = booleanPreferencesKey("custom_actions_backfilled")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -56,6 +58,7 @@ class UserPreferencesRepository(private val context: Context) {
                 ThemeMode.entries.firstOrNull { it.name == name }
             } ?: ThemeMode.SYSTEM,
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
+            customActionsBackfilled = prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] ?: false,
         )
     }
 
@@ -81,5 +84,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
         context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timestampMillis }
+    }
+
+    suspend fun setCustomActionsBackfilled(done: Boolean) {
+        context.dataStore.edit { it[Keys.CUSTOM_ACTIONS_BACKFILLED] = done }
     }
 }

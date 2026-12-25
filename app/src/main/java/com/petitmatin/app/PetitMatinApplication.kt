@@ -43,6 +43,7 @@ class PetitMatinApplication : Application() {
         preferencesRepository = UserPreferencesRepository(this)
         routineRepository = RoutineRepository(
             routineDao = database.routineDao(),
+            customActionDao = database.customActionDao(),
             completionDao = database.completionDao(),
         )
         chimePlayer = ChimePlayer(this)

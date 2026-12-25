@@ -25,6 +25,16 @@ interface CompletionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStepLogs(steps: List<CompletionStepLogEntity>)
 
+    @Query(
+        "UPDATE completion_step_logs SET actionTitle = :newTitle, actionEmoji = :newEmoji WHERE LOWER(TRIM(actionTitle)) = LOWER(TRIM(:oldTitle))",
+    )
+    suspend fun renameStepLogsByTitle(oldTitle: String, newTitle: String, newEmoji: String)
+
+    @Query(
+        "UPDATE completion_step_logs SET parentActionTitle = :newTitle WHERE LOWER(TRIM(parentActionTitle)) = LOWER(TRIM(:oldTitle))",
+    )
+    suspend fun renameStepLogParentTitles(oldTitle: String, newTitle: String)
+
     @Transaction
     suspend fun insertLogWithSteps(
         log: CompletionLogEntity,

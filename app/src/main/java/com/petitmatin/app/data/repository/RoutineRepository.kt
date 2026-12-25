@@ -4,6 +4,8 @@ import com.petitmatin.app.data.local.CompletionDao
 import com.petitmatin.app.data.local.CompletionLogEntity
 import com.petitmatin.app.data.local.CompletionLogWithSteps
 import com.petitmatin.app.data.local.CompletionStepLogEntity
+import com.petitmatin.app.data.local.CustomActionDao
+import com.petitmatin.app.data.local.CustomActionEntity
 import com.petitmatin.app.data.local.RoutineActionEntity
 import com.petitmatin.app.data.local.RoutineDao
 import com.petitmatin.app.data.local.RoutineEntity
@@ -11,6 +13,7 @@ import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineSubActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
+import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.model.CatalogAction
 import com.petitmatin.app.timer.StepOutcome
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +22,7 @@ import java.time.format.DateTimeFormatter
 
 class RoutineRepository(
     private val routineDao: RoutineDao,
+    private val customActionDao: CustomActionDao,
     private val completionDao: CompletionDao,
 ) {
     fun observeRoutines(): Flow<List<RoutineWithActions>> =
@@ -41,6 +45,106 @@ class RoutineRepository(
 
     fun observeAllLogsWithSteps(): Flow<List<CompletionLogWithSteps>> =
         completionDao.observeAllLogsWithSteps()
+
+    fun observeCustomActions(): Flow<List<CustomActionEntity>> =
+        customActionDao.observeAll()
+
+    /**
+     * Upserts a reusable custom action in the catalog (deduplicated case-insensitively by title).
+     */
+    suspend fun saveCustomActionToCatalog(
+        title: String,
+        emoji: String,
+        defaultDurationSeconds: Int,
+        note: String,
+        category: ActionCategory,
+    ) {
+        val cleanedTitle = title.trim()
+        if (cleanedTitle.isEmpty()) return
+        val existing = customActionDao.findByTitle(cleanedTitle)
+        if (existing != null) {
+            customActionDao.update(
+                existing.copy(
+                    title = cleanedTitle,
+                    emoji = emoji.ifEmpty { existing.emoji },
+                    defaultDurationSeconds = defaultDurationSeconds.coerceAtLeast(15),
+                    note = note.trim(),
+                    category = category.name,
+                ),
+            )
+        } else {
+            customActionDao.insert(
+                CustomActionEntity(
+                    title = cleanedTitle,
+                    emoji = emoji.ifEmpty { "✨" },
+                    defaultDurationSeconds = defaultDurationSeconds.coerceAtLeast(15),
+                    note = note.trim(),
+                    category = category.name,
+                ),
+            )
+        }
+    }
+
+    /**
+     * Updates a custom action in the catalog AND synchronizes its title/emoji across
+     * all routines, sub-actions, and past completion history so habit stats stay consistent.
+     */
+    suspend fun updateCustomActionAndSync(
+        original: CustomActionEntity,
+        newTitle: String,
+        newEmoji: String,
+        newDefaultDurationSeconds: Int,
+        newNote: String,
+        newCategory: ActionCategory,
+    ) {
+        val cleanedNewTitle = newTitle.trim().ifEmpty { original.title }
+        val cleanedEmoji = newEmoji.ifEmpty { original.emoji }
+
+        customActionDao.update(
+            original.copy(
+                title = cleanedNewTitle,
+                emoji = cleanedEmoji,
+                defaultDurationSeconds = newDefaultDurationSeconds.coerceAtLeast(15),
+                note = newNote.trim(),
+                category = newCategory.name,
+            ),
+        )
+
+        if (!original.title.equals(cleanedNewTitle, ignoreCase = false) || original.emoji != cleanedEmoji) {
+            routineDao.renameActionsByTitle(original.title, cleanedNewTitle, cleanedEmoji)
+            routineDao.renameSubActionsByTitle(original.title, cleanedNewTitle, cleanedEmoji)
+            completionDao.renameStepLogsByTitle(original.title, cleanedNewTitle, cleanedEmoji)
+            completionDao.renameStepLogParentTitles(original.title, cleanedNewTitle)
+        }
+    }
+
+    suspend fun deleteCustomActionFromCatalog(action: CustomActionEntity) {
+        customActionDao.delete(action)
+    }
+
+    /**
+     * One-time backfill: imports any existing custom actions from existing routines that are not
+     * already in the built-in catalog into custom_actions so users upgrading immediately see them.
+     */
+    suspend fun backfillExistingCustomActionsIfNeeded() {
+        val builtInTitles = ActionCatalog.items.map { it.title.trim().lowercase() }.toSet()
+        val existingRoutineActions = routineDao.getAllRoutineActions()
+        for (act in existingRoutineActions) {
+            val norm = act.title.trim().lowercase()
+            if (norm.isEmpty() || norm in builtInTitles) continue
+            if (customActionDao.findByTitle(act.title) == null) {
+                customActionDao.insert(
+                    CustomActionEntity(
+                        title = act.title.trim(),
+                        emoji = act.emoji,
+                        defaultDurationSeconds = act.durationSeconds.coerceAtLeast(15),
+                        note = act.note,
+                        category = ActionCategory.ESPRIT.name,
+                    ),
+                )
+            }
+        }
+    }
 
     suspend fun seedFromOnboarding(selectedActions: List<CatalogAction>) {
         if (routineDao.getRoutineCount() > 0) return

@@ -43,9 +43,9 @@ import com.petitmatin.app.data.model.ActionCatalog
 @Composable
 fun EmojiPickerField(
     selectedEmoji: String,
-    label: String = "Icône",
     onEmojiSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+    label: String = "Icône",
 ) {
     var showPicker by remember { mutableStateOf(false) }
 
