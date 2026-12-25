@@ -1,0 +1,637 @@
+package com.petitmatin.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.model.ActionCatalog
+import com.petitmatin.app.timer.TimerSessionState
+import com.petitmatin.app.ui.components.LittleSunMascot
+import com.petitmatin.app.ui.components.SunMood
+import com.petitmatin.app.util.TimeFormatters
+import kotlinx.coroutines.delay
+import java.time.LocalTime
+
+@Composable
+fun HomeScreen(
+    routines: List<RoutineWithActions>,
+    activeTimer: TimerSessionState,
+    onStartRoutine: (RoutineWithActions) -> Unit,
+    onResumeActiveRoutine: () -> Unit,
+    onEditRoutine: (Long) -> Unit,
+    onCreateRoutine: (name: String, emoji: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    var showCreateDialog by remember { mutableStateOf(false) }
+
+    val defaultRoutine = routines.firstOrNull { it.routine.isDefault } ?: routines.firstOrNull()
+    val otherRoutines = routines.filter { it.routine.id != defaultRoutine?.routine?.id }
+
+    val greeting = remember(nowMillis) {
+        val hour = LocalTime.now().hour
+        when {
+            hour < 12 -> "Bonjour tout en douceur"
+            hour < 18 -> "Belle journée à toi"
+            else -> "Douce soirée"
+        }
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        // Warm header with mascot
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = greeting,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Prête pour un petit matin calme ?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LittleSunMascot(mood = SunMood.CHEERFUL, size = 72.dp)
+            }
+        }
+
+        // Active routine banner if running in background
+        if (activeTimer.isActive) {
+            item {
+                Surface(
+                    onClick = onResumeActiveRoutine,
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = activeTimer.currentStep?.emoji ?: activeTimer.routineEmoji,
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Routine en cours • ${activeTimer.routineName}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = "${activeTimer.currentStep?.title.orEmpty()} (${TimeFormatters.formatCountdown(activeTimer.remainingSeconds)})",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = "Ouvrir",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Featured default routine hero card
+        if (defaultRoutine != null) {
+            item {
+                DefaultRoutineHeroCard(
+                    routineWithActions = defaultRoutine,
+                    nowMillis = nowMillis,
+                    onStart = { onStartRoutine(defaultRoutine) },
+                    onEdit = { onEditRoutine(defaultRoutine.routine.id) },
+                )
+            }
+        } else {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(26.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "Aucune routine pour l'instant",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Crée ta première routine du matin en choisissant quelques actions simples.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Button(onClick = { showCreateDialog = true }) {
+                            Icon(Icons.Rounded.Add, contentDescription = null)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Créer une routine")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Other routines section
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "Mes autres routines",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                TextButton(onClick = { showCreateDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Nouvelle")
+                }
+            }
+        }
+
+        if (otherRoutines.isEmpty()) {
+            item {
+                Surface(
+                    onClick = { showCreateDialog = true },
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("🌸", style = MaterialTheme.typography.headlineMedium)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Ajouter une variante",
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = "Ex. Week-end paresseux, Matin rapide, Jour de sport…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(otherRoutines, key = { it.routine.id }) { item ->
+                CompactRoutineCard(
+                    routineWithActions = item,
+                    nowMillis = nowMillis,
+                    onStart = { onStartRoutine(item) },
+                    onEdit = { onEditRoutine(item.routine.id) },
+                )
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+
+    if (showCreateDialog) {
+        CreateRoutineDialog(
+            onDismiss = { showCreateDialog = false },
+            onConfirm = { name, emoji ->
+                showCreateDialog = false
+                onCreateRoutine(name, emoji)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DefaultRoutineHeroCard(
+    routineWithActions: RoutineWithActions,
+    nowMillis: Long,
+    onStart: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val routine = routineWithActions.routine
+    val enabledActions = routineWithActions.enabledActions
+    val totalSeconds = routineWithActions.totalEnabledDurationSeconds
+    val estimatedEnd = TimeFormatters.formatEstimatedEndTime(nowMillis, totalSeconds)
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = routine.emoji, style = MaterialTheme.typography.headlineMedium)
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                        Text(
+                            text = "Routine favorite",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = routine.name,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+
+                FilledTonalIconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = "Modifier la routine",
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Duration & estimated end time pills
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InfoChip(
+                    icon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(15.dp)) },
+                    text = if (enabledActions.isEmpty()) {
+                        "Aucune action"
+                    } else {
+                        "${enabledActions.size} étapes • ${TimeFormatters.formatDurationShort(totalSeconds)}"
+                    },
+                )
+                if (enabledActions.isNotEmpty()) {
+                    InfoChip(
+                        text = "Fin estimée $estimatedEnd",
+                        highlighted = true,
+                    )
+                }
+            }
+
+            if (routine.reminderEnabled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Alarm,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = "Rappel à ${TimeFormatters.formatClockTime(routine.reminderHour, routine.reminderMinute)} • ${TimeFormatters.formatDaysMask(routine.reminderDaysMask)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (enabledActions.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    enabledActions.take(4).forEach { action ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(text = action.emoji, style = MaterialTheme.typography.bodyLarge)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = action.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = TimeFormatters.formatDurationShort(action.durationSeconds),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (enabledActions.size > 4) {
+                        val extra = enabledActions.size - 4
+                        Text(
+                            text = if (extra == 1) "+ 1 autre étape…" else "+ $extra autres étapes…",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            if (enabledActions.isNotEmpty()) {
+                Button(
+                    onClick = onStart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(26.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Commencer ma routine",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(24.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Ajouter des actions")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactRoutineCard(
+    routineWithActions: RoutineWithActions,
+    nowMillis: Long,
+    onStart: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val routine = routineWithActions.routine
+    val enabledCount = routineWithActions.enabledActions.size
+    val totalSeconds = routineWithActions.totalEnabledDurationSeconds
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(text = routine.emoji, style = MaterialTheme.typography.titleLarge)
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = routine.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                val subtitle = if (enabledCount == 0) {
+                    "Aucune action — touche pour éditer"
+                } else {
+                    "$enabledCount étapes • ${TimeFormatters.formatDurationShort(totalSeconds)} • Fin ${TimeFormatters.formatEstimatedEndTime(nowMillis, totalSeconds)}"
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (enabledCount > 0) {
+                Spacer(modifier = Modifier.width(8.dp))
+                FilledTonalIconButton(onClick = onStart) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = "Lancer ${routine.name}",
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoChip(
+    text: String,
+    highlighted: Boolean = false,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                icon()
+                Spacer(modifier = Modifier.width(4.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (highlighted) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateRoutineDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, emoji: String) -> Unit,
+) {
+    var name by remember { mutableStateOf("") }
+    var selectedEmoji by remember { mutableStateOf("🌸") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nouvelle routine") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nom (ex. Week-end)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                )
+                Text(
+                    text = "Choisis une icône",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ActionCatalog.routineEmojis) { emoji ->
+                        val isChosen = emoji == selectedEmoji
+                        Surface(
+                            onClick = { selectedEmoji = emoji },
+                            shape = CircleShape,
+                            color = if (isChosen) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            border = if (isChosen) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                        ) {
+                            Box(
+                                modifier = Modifier.size(42.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(emoji, style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(name.ifBlank { "Ma routine" }, selectedEmoji) },
+            ) {
+                Text("Créer")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annuler")
+            }
+        },
+    )
+}

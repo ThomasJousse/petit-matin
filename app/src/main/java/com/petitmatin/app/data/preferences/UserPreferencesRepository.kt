@@ -1,0 +1,77 @@
+package com.petitmatin.app.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "petit_matin_prefs")
+
+enum class ChimeSound(val label: String, val subtitle: String) {
+    CARILLON("Carillon doux", "Deux notes cristallines et apaisantes"),
+    GOUTTE("Marimba doux", "Trois petites notes boisées chaleureuses"),
+    VIBRATION_ONLY("Vibration seule", "Discret, aucun son"),
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("Automatique"),
+    LIGHT("Clair"),
+    DARK("Sombre"),
+}
+
+data class UserPreferences(
+    val onboardingDone: Boolean = false,
+    val autoAdvance: Boolean = false,
+    val keepScreenOn: Boolean = true,
+    val chimeSound: ChimeSound = ChimeSound.CARILLON,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+)
+
+class UserPreferencesRepository(private val context: Context) {
+    private object Keys {
+        val ONBOARDING_DONE = booleanPreferencesKey("onboarding_done")
+        val AUTO_ADVANCE = booleanPreferencesKey("auto_advance")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val CHIME_SOUND = stringPreferencesKey("chime_sound")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+    }
+
+    val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
+        UserPreferences(
+            onboardingDone = prefs[Keys.ONBOARDING_DONE] ?: false,
+            autoAdvance = prefs[Keys.AUTO_ADVANCE] ?: false,
+            keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
+            chimeSound = prefs[Keys.CHIME_SOUND]?.let { name ->
+                ChimeSound.entries.firstOrNull { it.name == name }
+            } ?: ChimeSound.CARILLON,
+            themeMode = prefs[Keys.THEME_MODE]?.let { name ->
+                ThemeMode.entries.firstOrNull { it.name == name }
+            } ?: ThemeMode.SYSTEM,
+        )
+    }
+
+    suspend fun setOnboardingDone(done: Boolean) {
+        context.dataStore.edit { it[Keys.ONBOARDING_DONE] = done }
+    }
+
+    suspend fun setAutoAdvance(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_ADVANCE] = enabled }
+    }
+
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.KEEP_SCREEN_ON] = enabled }
+    }
+
+    suspend fun setChimeSound(sound: ChimeSound) {
+        context.dataStore.edit { it[Keys.CHIME_SOUND] = sound.name }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+}

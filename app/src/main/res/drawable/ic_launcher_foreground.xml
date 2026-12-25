@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Soft sun rays -->
+    <path
+        android:strokeColor="#F4B27A"
+        android:strokeWidth="3.5"
+        android:strokeLineCap="round"
+        android:pathData="M54,23 L54,29 M34,31 L38,35 M74,31 L70,35 M25,51 L31,51 M83,51 L77,51" />
+    <!-- Cute warm sun body -->
+    <path
+        android:fillColor="#F7B267"
+        android:pathData="M54,35 A19,19 0 1,1 54,73 A19,19 0 1,1 54,35 Z" />
+    <!-- Rosy cheeks -->
+    <path
+        android:fillColor="#E58B73"
+        android:fillAlpha="0.65"
+        android:pathData="M44,56 A3,2 0 1,1 44,60 A3,2 0 1,1 44,56 Z M64,56 A3,2 0 1,1 64,60 A3,2 0 1,1 64,56 Z" />
+    <!-- Happy eyes -->
+    <path
+        android:fillColor="#5B3A29"
+        android:pathData="M47,51 A2.1,2.1 0 1,1 47,55.2 A2.1,2.1 0 1,1 47,51 Z M61,51 A2.1,2.1 0 1,1 61,55.2 A2.1,2.1 0 1,1 61,51 Z" />
+    <!-- Cute smile -->
+    <path
+        android:strokeColor="#5B3A29"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M50,58 Q54,62 58,58" />
+    <!-- Soft little cloud at bottom -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M34,76 C29,76 26,72.5 26,68.5 C26,64.8 29,62 32.8,61.6 C34.5,57.5 38.7,55 43.5,55 C48,55 51.8,57.4 53.5,61 C55.2,59.5 57.5,58.6 60,58.6 C65.2,58.6 69.5,62.3 70.3,67.2 C73.6,67.8 76,70.5 76,73.8 C76,75.2 75,76 73.5,76 Z" />
+</vector>

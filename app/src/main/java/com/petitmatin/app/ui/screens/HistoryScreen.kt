@@ -1,0 +1,317 @@
+package com.petitmatin.app.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.petitmatin.app.data.local.CompletionLogEntity
+import com.petitmatin.app.util.TimeFormatters
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun HistoryScreen(
+    allLogs: List<CompletionLogEntity>,
+    modifier: Modifier = Modifier,
+) {
+    var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
+    var selectedDate by remember { mutableStateOf(LocalDate.now()) }
+
+    val logsByDate = remember(allLogs) {
+        allLogs.groupBy { it.completedDate }
+    }
+
+    val monthPrefix = remember(displayedMonth) {
+        displayedMonth.format(DateTimeFormatter.ofPattern("yyyy-MM"))
+    }
+
+    val completedDaysInMonth = remember(logsByDate, monthPrefix) {
+        logsByDate.keys.count { it.startsWith(monthPrefix) }
+    }
+
+    val monthTitle = remember(displayedMonth) {
+        val raw = displayedMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE))
+        raw.replaceFirstChar { it.titlecase(Locale.FRANCE) }
+    }
+
+    val selectedDateKey = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    val selectedDayLogs = logsByDate[selectedDateKey].orEmpty()
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item {
+            Column {
+                Text(
+                    text = "Mes petits matins",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = when (completedDaysInMonth) {
+                        0 -> "Chaque matin est une nouvelle page toute douce."
+                        1 -> "1 matin pris pour toi ce mois-ci ☀️"
+                        else -> "$completedDaysInMonth matins pris pour toi ce mois-ci ☀️"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        // Monthly calendar card
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        IconButton(onClick = { displayedMonth = displayedMonth.minusMonths(1) }) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Mois précédent")
+                        }
+                        Text(
+                            text = monthTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        IconButton(
+                            onClick = { displayedMonth = displayedMonth.plusMonths(1) },
+                            enabled = displayedMonth < YearMonth.now(),
+                        ) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Mois suivant")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Weekday header (Lun -> Dim)
+                    val weekdays = listOf("L", "M", "M", "J", "V", "S", "D")
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        weekdays.forEach { day ->
+                            Text(
+                                text = day,
+                                modifier = Modifier.weight(1f),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    val firstOfMonth = displayedMonth.atDay(1)
+                    val leadingEmpty = firstOfMonth.dayOfWeek.value - 1 // Monday = 0
+                    val daysInMonth = displayedMonth.lengthOfMonth()
+                    val totalCells = leadingEmpty + daysInMonth
+                    val rows = (totalCells + 6) / 7
+                    val today = LocalDate.now()
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (row in 0 until rows) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                for (col in 0 until 7) {
+                                    val cellIndex = row * 7 + col
+                                    val dayNumber = cellIndex - leadingEmpty + 1
+                                    if (dayNumber !in 1..daysInMonth) {
+                                        Box(modifier = Modifier.weight(1f).aspectRatio(1f))
+                                    } else {
+                                        val date = displayedMonth.atDay(dayNumber)
+                                        val dateKey = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
+                                        val hasCompletion = logsByDate.containsKey(dateKey)
+                                        val isToday = date == today
+                                        val isSelected = date == selectedDate
+
+                                        val bgColor = when {
+                                            hasCompletion -> MaterialTheme.colorScheme.secondaryContainer
+                                            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else -> MaterialTheme.colorScheme.surface
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .aspectRatio(1f)
+                                                .clip(CircleShape)
+                                                .background(bgColor)
+                                                .then(
+                                                    if (isSelected) {
+                                                        Modifier.border(
+                                                            width = 2.dp,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                            shape = CircleShape,
+                                                        )
+                                                    } else if (isToday) {
+                                                        Modifier.border(
+                                                            width = 1.dp,
+                                                            color = MaterialTheme.colorScheme.outline,
+                                                            shape = CircleShape,
+                                                        )
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
+                                                .clickable { selectedDate = date },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                Text(
+                                                    text = dayNumber.toString(),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = if (hasCompletion || isToday) FontWeight.SemiBold else FontWeight.Normal,
+                                                    ),
+                                                    color = if (hasCompletion) {
+                                                        MaterialTheme.colorScheme.onSecondaryContainer
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                )
+                                                if (hasCompletion) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(5.dp)
+                                                            .clip(CircleShape)
+                                                            .background(MaterialTheme.colorScheme.secondary),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Selected day details
+        item {
+            val formattedDay = remember(selectedDate) {
+                selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
+                    .replaceFirstChar { it.titlecase(Locale.FRANCE) }
+            }
+            Text(
+                text = formattedDay,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+            )
+        }
+
+        if (selectedDayLogs.isEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                ) {
+                    Text(
+                        text = "Aucune routine enregistrée ce jour-là — et c'est très bien aussi ☁️",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                    )
+                }
+            }
+        } else {
+            items(selectedDayLogs, key = { it.id }) { log ->
+                val timeStr = remember(log.completedAtMillis) {
+                    Instant.ofEpochMilli(log.completedAtMillis)
+                        .atZone(ZoneId.systemDefault())
+                        .format(DateTimeFormatter.ofPattern("HH'h'mm", Locale.FRANCE))
+                }
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(log.routineEmoji, style = MaterialTheme.typography.headlineMedium)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(log.routineName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = "Terminée à $timeStr • ${log.completedStepsCount}/${log.totalStepsCount} étapes",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Text(
+                                text = TimeFormatters.formatDurationShort(log.totalDurationSeconds),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item { Spacer(modifier = Modifier.height(12.dp)) }
+    }
+}

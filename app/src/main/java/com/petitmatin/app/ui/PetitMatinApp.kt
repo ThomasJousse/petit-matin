@@ -1,0 +1,324 @@
+package com.petitmatin.app.ui
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.petitmatin.app.PetitMatinApplication
+import com.petitmatin.app.data.preferences.UserPreferences
+import com.petitmatin.app.timer.StepStatus
+import com.petitmatin.app.ui.screens.HistoryScreen
+import com.petitmatin.app.ui.screens.HomeScreen
+import com.petitmatin.app.ui.screens.OnboardingScreen
+import com.petitmatin.app.ui.screens.RoutineEditorScreen
+import com.petitmatin.app.ui.screens.RoutinePlayerScreen
+import com.petitmatin.app.ui.screens.SettingsScreen
+import com.petitmatin.app.ui.theme.PetitMatinTheme
+import kotlinx.coroutines.launch
+
+private object Routes {
+    const val HOME = "home"
+    const val HISTORY = "history"
+    const val SETTINGS = "settings"
+    const val PLAYER = "player"
+    const val EDITOR = "editor/{routineId}"
+    fun editor(routineId: Long) = "editor/$routineId"
+}
+
+@Composable
+fun PetitMatinApp(
+    app: PetitMatinApplication,
+    pendingOpenTimer: Boolean,
+    pendingStartRoutineId: Long?,
+    onConsumedPendingNavigation: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    val prefsState by app.preferencesRepository.preferences.collectAsStateWithLifecycle(initialValue = null)
+    val routinesFlow = remember { app.routineRepository.observeRoutines() }
+    val allLogsFlow = remember { app.routineRepository.observeAllLogs() }
+    val routines by routinesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allLogs by allLogsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val timerState by app.timerController.state.collectAsStateWithLifecycle()
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = {},
+    )
+
+    val requestNotificationPermissionIfNeeded: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    val prefs = prefsState ?: UserPreferences()
+
+    PetitMatinTheme(themeMode = prefs.themeMode) {
+        if (prefsState == null) {
+            // Wait a brief moment for DataStore initial read to avoid flashing onboarding
+            return@PetitMatinTheme
+        }
+
+        if (!prefs.onboardingDone) {
+            OnboardingScreen(
+                onComplete = { selectedActions ->
+                    scope.launch {
+                        app.routineRepository.seedFromOnboarding(selectedActions)
+                        app.preferencesRepository.setOnboardingDone(true)
+                    }
+                },
+                onSkip = {
+                    scope.launch {
+                        app.routineRepository.seedFromOnboarding(emptyList())
+                        app.preferencesRepository.setOnboardingDone(true)
+                    }
+                },
+            )
+            return@PetitMatinTheme
+        }
+
+        val navController = rememberNavController()
+        val backStackEntry by navController.currentBackStackEntryAsState()
+        val currentRoute = backStackEntry?.destination?.route
+
+        // Handle deep-links from persistent timer notification or scheduled morning reminder
+        LaunchedEffect(pendingOpenTimer, pendingStartRoutineId, routines) {
+            if (pendingOpenTimer && (timerState.isActive || timerState.status == StepStatus.COMPLETED)) {
+                navController.navigate(Routes.PLAYER) {
+                    launchSingleTop = true
+                }
+                onConsumedPendingNavigation()
+            } else if (pendingStartRoutineId != null && pendingStartRoutineId > 0L) {
+                val target = routines.firstOrNull { it.routine.id == pendingStartRoutineId }
+                if (target != null && target.enabledActions.isNotEmpty()) {
+                    requestNotificationPermissionIfNeeded()
+                    app.timerController.startRoutine(target)
+                    navController.navigate(Routes.PLAYER) {
+                        launchSingleTop = true
+                    }
+                    onConsumedPendingNavigation()
+                }
+            }
+        }
+
+        val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.HISTORY, Routes.SETTINGS)
+
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (showBottomBar) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ) {
+                        NavigationBarItem(
+                            selected = currentRoute == Routes.HOME,
+                            onClick = {
+                                navController.navigate(Routes.HOME) {
+                                    popUpTo(Routes.HOME) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            },
+                            icon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
+                            label = { Text("Matin") },
+                        )
+                        NavigationBarItem(
+                            selected = currentRoute == Routes.HISTORY,
+                            onClick = {
+                                navController.navigate(Routes.HISTORY) {
+                                    popUpTo(Routes.HOME) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            },
+                            icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                            label = { Text("Calendrier") },
+                        )
+                        NavigationBarItem(
+                            selected = currentRoute == Routes.SETTINGS,
+                            onClick = {
+                                navController.navigate(Routes.SETTINGS) {
+                                    popUpTo(Routes.HOME) { inclusive = false }
+                                    launchSingleTop = true
+                                }
+                            },
+                            icon = { Icon(Icons.Rounded.Settings, contentDescription = null) },
+                            label = { Text("Réglages") },
+                        )
+                    }
+                }
+            },
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Routes.HOME,
+                modifier = if (showBottomBar) Modifier.padding(innerPadding) else Modifier,
+            ) {
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        routines = routines,
+                        activeTimer = timerState,
+                        onStartRoutine = { routineWithActions ->
+                            requestNotificationPermissionIfNeeded()
+                            app.timerController.startRoutine(routineWithActions)
+                            navController.navigate(Routes.PLAYER) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onResumeActiveRoutine = {
+                            navController.navigate(Routes.PLAYER) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onEditRoutine = { routineId ->
+                            navController.navigate(Routes.editor(routineId))
+                        },
+                        onCreateRoutine = { name, emoji ->
+                            scope.launch {
+                                val newId = app.routineRepository.createRoutine(name, emoji)
+                                navController.navigate(Routes.editor(newId))
+                            }
+                        },
+                    )
+                }
+
+                composable(Routes.HISTORY) {
+                    HistoryScreen(allLogs = allLogs)
+                }
+
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        preferences = prefs,
+                        onSetAutoAdvance = { enabled ->
+                            scope.launch { app.preferencesRepository.setAutoAdvance(enabled) }
+                        },
+                        onSetKeepScreenOn = { enabled ->
+                            scope.launch { app.preferencesRepository.setKeepScreenOn(enabled) }
+                        },
+                        onSetChimeSound = { sound ->
+                            scope.launch { app.preferencesRepository.setChimeSound(sound) }
+                        },
+                        onPreviewChime = { sound ->
+                            app.chimePlayer.play(sound, isPreview = true)
+                        },
+                        onSetThemeMode = { mode ->
+                            scope.launch { app.preferencesRepository.setThemeMode(mode) }
+                        },
+                    )
+                }
+
+                composable(
+                    route = Routes.EDITOR,
+                    arguments = listOf(navArgument("routineId") { type = NavType.LongType }),
+                ) { entry ->
+                    val routineId = entry.arguments?.getLong("routineId") ?: return@composable
+                    val routineFlow = remember(routineId) { app.routineRepository.observeRoutine(routineId) }
+                    val initialRoutine = remember(routineId) { routines.firstOrNull { it.routine.id == routineId } }
+                    val routineWithActions by routineFlow
+                        .collectAsStateWithLifecycle(initialValue = initialRoutine)
+
+                    RoutineEditorScreen(
+                        routineWithActions = routineWithActions,
+                        canDeleteRoutine = routines.size > 1,
+                        onBack = { navController.popBackStack() },
+                        onUpdateRoutine = { updated ->
+                            scope.launch {
+                                app.routineRepository.updateRoutine(updated)
+                                app.reminderScheduler.scheduleForRoutine(updated)
+                            }
+                        },
+                        onSetDefault = { id ->
+                            scope.launch { app.routineRepository.setDefaultRoutine(id) }
+                        },
+                        onDeleteRoutine = { routine ->
+                            scope.launch {
+                                app.reminderScheduler.cancelForRoutine(routine.id)
+                                app.routineRepository.deleteRoutine(routine)
+                                navController.popBackStack()
+                            }
+                        },
+                        onStartRoutine = { rwa ->
+                            requestNotificationPermissionIfNeeded()
+                            app.timerController.startRoutine(rwa)
+                            navController.navigate(Routes.PLAYER) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onAddAction = { title, emoji, seconds, note ->
+                            scope.launch {
+                                app.routineRepository.addAction(routineId, title, emoji, seconds, note)
+                            }
+                        },
+                        onUpdateAction = { updated ->
+                            scope.launch { app.routineRepository.updateAction(updated) }
+                        },
+                        onDeleteAction = { action ->
+                            scope.launch { app.routineRepository.deleteAction(action) }
+                        },
+                        onReorderActions = { reordered ->
+                            scope.launch { app.routineRepository.reorderActions(reordered) }
+                        },
+                        onRequestNotificationPermission = requestNotificationPermissionIfNeeded,
+                    )
+                }
+
+                composable(Routes.PLAYER) {
+                    RoutinePlayerScreen(
+                        state = timerState,
+                        keepScreenOn = prefs.keepScreenOn,
+                        onTogglePause = { app.timerController.togglePause() },
+                        onAddOneMinute = { app.timerController.addOneMinute() },
+                        onCompleteStep = { app.timerController.completeCurrentStep() },
+                        onSkipStep = { app.timerController.skipCurrentStep() },
+                        onQuitRoutine = {
+                            app.timerController.stopAndReset()
+                            navController.popBackStack()
+                        },
+                        onDismissCompleted = {
+                            app.timerController.dismissCompletedScreen()
+                            navController.popBackStack(Routes.HOME, inclusive = false)
+                        },
+                        onBackToHomeKeepingRunning = {
+                            navController.popBackStack()
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,49 @@
+package com.petitmatin.app
+
+import android.app.Application
+import com.petitmatin.app.data.local.PetitMatinDatabase
+import com.petitmatin.app.data.preferences.UserPreferencesRepository
+import com.petitmatin.app.data.repository.RoutineRepository
+import com.petitmatin.app.reminder.ReminderScheduler
+import com.petitmatin.app.timer.ChimePlayer
+import com.petitmatin.app.timer.NotificationHelper
+import com.petitmatin.app.timer.RoutineTimerController
+
+class PetitMatinApplication : Application() {
+    lateinit var database: PetitMatinDatabase
+        private set
+
+    lateinit var preferencesRepository: UserPreferencesRepository
+        private set
+
+    lateinit var routineRepository: RoutineRepository
+        private set
+
+    lateinit var chimePlayer: ChimePlayer
+        private set
+
+    lateinit var reminderScheduler: ReminderScheduler
+        private set
+
+    lateinit var timerController: RoutineTimerController
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        NotificationHelper.ensureChannels(this)
+        database = PetitMatinDatabase.getInstance(this)
+        preferencesRepository = UserPreferencesRepository(this)
+        routineRepository = RoutineRepository(
+            routineDao = database.routineDao(),
+            completionDao = database.completionDao(),
+        )
+        chimePlayer = ChimePlayer(this)
+        reminderScheduler = ReminderScheduler(this)
+        timerController = RoutineTimerController(
+            appContext = this,
+            routineRepository = routineRepository,
+            preferencesRepository = preferencesRepository,
+            chimePlayer = chimePlayer,
+        )
+    }
+}
