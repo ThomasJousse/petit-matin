@@ -32,13 +32,24 @@ jobs:
       - name: Run unit tests & lint
         run: ./gradlew testDebugUnitTest lintDebug
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
+      - name: Decode release keystore
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 --decode > petit-matin-release.jks
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_FILE: petit-matin-release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease
 
       - name: Prepare named APK
         run: |
           VERSION_TAG="${GITHUB_REF_NAME:-main}"
-          cp app/build/outputs/apk/debug/app-debug.apk "petit-matin-${VERSION_TAG}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "petit-matin-${VERSION_TAG}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

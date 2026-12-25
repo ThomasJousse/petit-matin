@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
@@ -32,6 +33,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,6 +57,7 @@ import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.LittleSunMascot
 import com.petitmatin.app.ui.components.SunMood
+import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
 import java.time.LocalTime
@@ -63,6 +66,10 @@ import java.time.LocalTime
 fun HomeScreen(
     routines: List<RoutineWithActions>,
     activeTimer: TimerSessionState,
+    updateState: UpdateState,
+    updateBannerDismissed: Boolean,
+    onOpenUpdateSettings: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
     onStartRoutine: (RoutineWithActions) -> Unit,
     onResumeActiveRoutine: () -> Unit,
     onEditRoutine: (Long) -> Unit,
@@ -117,6 +124,49 @@ fun HomeScreen(
                     )
                 }
                 LittleSunMascot(mood = SunMood.CHEERFUL, size = 72.dp)
+            }
+        }
+
+        // Gentle update banner when a newer release is available
+        val availableUpdate = (updateState as? UpdateState.Available)?.update
+        if (availableUpdate != null && !updateBannerDismissed) {
+            item {
+                Surface(
+                    onClick = onOpenUpdateSettings,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("✨", style = MaterialTheme.typography.titleLarge)
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mise à jour v${availableUpdate.versionName} disponible",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            Text(
+                                text = "Touche pour l'installer facilement",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                            )
+                        }
+                        IconButton(onClick = onDismissUpdateBanner) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Masquer",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                        }
+                    }
+                }
             }
         }
 

@@ -73,6 +73,8 @@ fun PetitMatinApp(
     val routines by routinesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val allLogs by allLogsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val timerState by app.timerController.state.collectAsStateWithLifecycle()
+    val updateState by app.appUpdateManager.state.collectAsStateWithLifecycle()
+    val updateBannerDismissed by app.appUpdateManager.bannerDismissed.collectAsStateWithLifecycle()
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -124,6 +126,10 @@ fun PetitMatinApp(
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
+
+        LaunchedEffect(Unit) {
+            app.appUpdateManager.checkQuietlyIfDue()
+        }
 
         // Handle deep-links from persistent timer notification or scheduled morning reminder
         LaunchedEffect(pendingOpenTimer, pendingStartRoutineId, routines) {
@@ -209,6 +215,15 @@ fun PetitMatinApp(
                     HomeScreen(
                         routines = routines,
                         activeTimer = timerState,
+                        updateState = updateState,
+                        updateBannerDismissed = updateBannerDismissed,
+                        onOpenUpdateSettings = {
+                            navController.navigate(Routes.SETTINGS) {
+                                popUpTo(Routes.HOME) { inclusive = false }
+                                launchSingleTop = true
+                            }
+                        },
+                        onDismissUpdateBanner = { app.appUpdateManager.dismissHomeBanner() },
                         onStartRoutine = { routineWithActions ->
                             requestNotificationPermissionIfNeeded()
                             app.timerController.startRoutine(routineWithActions)
@@ -240,6 +255,7 @@ fun PetitMatinApp(
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         preferences = prefs,
+                        updateState = updateState,
                         onSetAutoAdvance = { enabled ->
                             scope.launch { app.preferencesRepository.setAutoAdvance(enabled) }
                         },
@@ -255,6 +271,9 @@ fun PetitMatinApp(
                         onSetThemeMode = { mode ->
                             scope.launch { app.preferencesRepository.setThemeMode(mode) }
                         },
+                        onCheckForUpdates = { app.appUpdateManager.checkForUpdates() },
+                        onDownloadUpdate = { update -> app.appUpdateManager.downloadAndInstall(update) },
+                        onInstallReadyUpdate = { app.appUpdateManager.retryInstallIfReady() },
                     )
                 }
 

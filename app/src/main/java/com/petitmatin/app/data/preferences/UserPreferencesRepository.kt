@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,7 @@ data class UserPreferences(
     val keepScreenOn: Boolean = true,
     val chimeSound: ChimeSound = ChimeSound.CARILLON,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val lastUpdateCheckMillis: Long = 0L,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -39,6 +41,7 @@ class UserPreferencesRepository(private val context: Context) {
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val CHIME_SOUND = stringPreferencesKey("chime_sound")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -52,6 +55,7 @@ class UserPreferencesRepository(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let { name ->
                 ThemeMode.entries.firstOrNull { it.name == name }
             } ?: ThemeMode.SYSTEM,
+            lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
         )
     }
 
@@ -73,5 +77,9 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
+        context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timestampMillis }
     }
 }

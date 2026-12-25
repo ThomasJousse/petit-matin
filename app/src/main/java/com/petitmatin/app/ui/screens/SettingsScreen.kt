@@ -11,17 +11,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -31,20 +38,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.BuildConfig
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 import com.petitmatin.app.data.preferences.UserPreferences
+import com.petitmatin.app.update.AvailableUpdate
+import com.petitmatin.app.update.UpdateState
+import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
+    updateState: UpdateState,
     onSetAutoAdvance: (Boolean) -> Unit,
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSetChimeSound: (ChimeSound) -> Unit,
     onPreviewChime: (ChimeSound) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (AvailableUpdate) -> Unit,
+    onInstallReadyUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -151,6 +167,153 @@ fun SettingsScreen(
             }
         }
 
+        // In-app updates section
+        item {
+            SettingsCard(title = "Mises à jour") {
+                Text(
+                    text = "Version installée : v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                when (updateState) {
+                    UpdateState.Idle -> {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Rechercher une mise à jour")
+                        }
+                    }
+
+                    UpdateState.Checking -> {
+                        Row(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "Vérification en cours…",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+
+                    UpdateState.UpToDate -> {
+                        Text(
+                            text = "Tu as déjà la dernière version ✨",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Vérifier à nouveau")
+                        }
+                    }
+
+                    is UpdateState.Available -> {
+                        Text(
+                            text = "Nouvelle version disponible : v${updateState.update.versionName} ✨",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        if (updateState.update.releaseNotes.isNotBlank()) {
+                            Text(
+                                text = updateState.update.releaseNotes,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 4,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Button(
+                            onClick = { onDownloadUpdate(updateState.update) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Télécharger et installer")
+                        }
+                    }
+
+                    is UpdateState.Downloading -> {
+                        val pct = updateState.progress?.let { "${(it * 100).roundToInt()} %" } ?: ""
+                        Text(
+                            text = "Téléchargement de v${updateState.update.versionName}… $pct",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        if (updateState.progress != null) {
+                            LinearProgressIndicator(
+                                progress = { updateState.progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp),
+                                strokeCap = StrokeCap.Round,
+                            )
+                        }
+                    }
+
+                    is UpdateState.ReadyToInstall -> {
+                        Text(
+                            text = if (updateState.needsInstallPermission) {
+                                "Autorise « Petit Matin » à installer des applications dans les paramètres qui viennent de s'ouvrir, puis touche le bouton ci-dessous."
+                            } else {
+                                "Mise à jour v${updateState.update.versionName} téléchargée et prête !"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = onInstallReadyUpdate,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Text("Installer maintenant")
+                        }
+                    }
+
+                    is UpdateState.Error -> {
+                        Text(
+                            text = updateState.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        OutlinedButton(
+                            onClick = onCheckForUpdates,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Réessayer")
+                        }
+                    }
+                }
+            }
+        }
+
         // Cute about card
         item {
             Card(
@@ -165,7 +328,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Une petite application simple, 100 % hors-ligne et sans pression, pour démarrer la journée à ton rythme.",
+                        text = "Une petite application simple, sans compte et sans pression, pour démarrer la journée à ton rythme.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

@@ -14,16 +14,17 @@ Application Android native de morning routine chronométrée — simple, douce, 
 - **Sons doux intégrés** : *Carillon doux*, *Marimba doux* ou *Vibration seule*, toujours respectueux du mode silencieux du téléphone.
 - **Rappels du matin** : programmables par routine selon les jours de la semaine.
 - **Calendrier bienveillant** : un suivi mensuel discret sans séries culpabilisantes, ni points ni badges.
+- **Mises à jour intégrées** : recherche automatique discrète et bouton dédié dans les *Réglages* pour télécharger et installer directement la dernière version depuis *GitHub Releases*.
 
 ## Compiler l'APK en local
 
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest lintDebug assembleRelease
 ```
 
-L'APK prêt à installer sur Android se trouve dans :
-`app/build/outputs/apk/debug/app-debug.apk`
+L'APK signé prêt à installer sur Android se trouve dans :
+`app/build/outputs/apk/release/app-release.apk`
 
 ## Mises à jour via GitHub
 
-Chaque push sur `main` compile automatiquement un APK en artifact GitHub Actions. Créer un tag `v1.x.x` publie automatiquement une *GitHub Release* contenant l'APK téléchargeable directement sur le téléphone.
+Chaque push sur `main` compile automatiquement un APK signé en artifact GitHub Actions. Créer un tag `v1.x.x` publie automatiquement une *GitHub Release* que l'application détecte et propose d'installer en 2 clics depuis le téléphone.

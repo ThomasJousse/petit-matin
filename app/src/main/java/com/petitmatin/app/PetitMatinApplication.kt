@@ -8,6 +8,7 @@ import com.petitmatin.app.reminder.ReminderScheduler
 import com.petitmatin.app.timer.ChimePlayer
 import com.petitmatin.app.timer.NotificationHelper
 import com.petitmatin.app.timer.RoutineTimerController
+import com.petitmatin.app.update.AppUpdateManager
 
 class PetitMatinApplication : Application() {
     lateinit var database: PetitMatinDatabase
@@ -28,6 +29,9 @@ class PetitMatinApplication : Application() {
     lateinit var timerController: RoutineTimerController
         private set
 
+    lateinit var appUpdateManager: AppUpdateManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
@@ -44,6 +48,10 @@ class PetitMatinApplication : Application() {
             routineRepository = routineRepository,
             preferencesRepository = preferencesRepository,
             chimePlayer = chimePlayer,
+        )
+        appUpdateManager = AppUpdateManager(
+            appContext = this,
+            preferencesRepository = preferencesRepository,
         )
     }
 }
