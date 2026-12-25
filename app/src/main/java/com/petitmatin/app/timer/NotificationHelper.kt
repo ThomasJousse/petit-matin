@@ -40,7 +40,7 @@ object NotificationHelper {
             "Fin d'étape",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Préviens doucement quand une étape est terminée"
+            description = "Prévient doucement quand une étape est terminée"
             setSound(null, null) // Sound is handled cleanly by ChimePlayer
             enableVibration(false)
         }

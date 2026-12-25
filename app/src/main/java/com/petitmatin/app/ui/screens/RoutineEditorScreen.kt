@@ -253,12 +253,25 @@ fun RoutineEditorScreen(
                     routine = routine,
                     onToggleReminder = { enabled ->
                         if (enabled) onRequestNotificationPermission()
-                        onUpdateRoutine(routine.copy(reminderEnabled = enabled))
+                        val safeMask = if (enabled && (routine.reminderDaysMask and 0b1111111) == 0) {
+                            31 // Lun-Ven par défaut
+                        } else {
+                            routine.reminderDaysMask
+                        }
+                        onUpdateRoutine(
+                            routine.copy(
+                                reminderEnabled = enabled,
+                                reminderDaysMask = safeMask,
+                            ),
+                        )
                     },
                     onPickTime = { showTimePicker = true },
                     onToggleDay = { bitIndex ->
                         val newMask = routine.reminderDaysMask xor (1 shl bitIndex)
-                        onUpdateRoutine(routine.copy(reminderDaysMask = newMask))
+                        // Always keep at least one day active while reminder is enabled
+                        if ((newMask and 0b1111111) != 0) {
+                            onUpdateRoutine(routine.copy(reminderDaysMask = newMask))
+                        }
                     },
                 )
             }
@@ -1000,7 +1013,11 @@ private fun DurationPickerSection(
             StepperBox(
                 label = "Minutes",
                 value = minutes,
-                onDecrement = { onChange((minutes - 1).coerceAtLeast(0), seconds) },
+                onDecrement = {
+                    val nextMin = (minutes - 1).coerceAtLeast(0)
+                    val safeSec = if (nextMin == 0 && seconds < 15) 15 else seconds
+                    onChange(nextMin, safeSec)
+                },
                 onIncrement = { onChange((minutes + 1).coerceAtMost(90), seconds) },
                 modifier = Modifier.weight(1f),
             )
@@ -1008,12 +1025,17 @@ private fun DurationPickerSection(
                 label = "Secondes",
                 value = seconds,
                 onDecrement = {
-                    val next = if (seconds >= 15) seconds - 15 else 45
-                    onChange(minutes, next)
+                    val nextSec = when {
+                        minutes == 0 && seconds <= 15 -> 15
+                        seconds >= 15 -> seconds - 15
+                        else -> 45
+                    }
+                    onChange(minutes, nextSec)
                 },
                 onIncrement = {
                     val next = (seconds + 15) % 60
-                    onChange(minutes, next)
+                    val safeNext = if (minutes == 0 && next == 0) 15 else next
+                    onChange(minutes, safeNext)
                 },
                 modifier = Modifier.weight(1f),
             )

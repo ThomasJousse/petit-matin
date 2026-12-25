@@ -5,6 +5,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -92,7 +95,11 @@ fun PetitMatinApp(
 
     PetitMatinTheme(themeMode = prefs.themeMode) {
         if (prefsState == null) {
-            // Wait a brief moment for DataStore initial read to avoid flashing onboarding
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+            )
             return@PetitMatinTheme
         }
 
@@ -120,21 +127,30 @@ fun PetitMatinApp(
 
         // Handle deep-links from persistent timer notification or scheduled morning reminder
         LaunchedEffect(pendingOpenTimer, pendingStartRoutineId, routines) {
-            if (pendingOpenTimer && (timerState.isActive || timerState.status == StepStatus.COMPLETED)) {
-                navController.navigate(Routes.PLAYER) {
-                    launchSingleTop = true
-                }
-                onConsumedPendingNavigation()
-            } else if (pendingStartRoutineId != null && pendingStartRoutineId > 0L) {
-                val target = routines.firstOrNull { it.routine.id == pendingStartRoutineId }
-                if (target != null && target.enabledActions.isNotEmpty()) {
-                    requestNotificationPermissionIfNeeded()
-                    app.timerController.startRoutine(target)
+            if (pendingOpenTimer) {
+                if (timerState.isActive || timerState.status == StepStatus.COMPLETED) {
                     navController.navigate(Routes.PLAYER) {
                         launchSingleTop = true
                     }
-                    onConsumedPendingNavigation()
                 }
+                onConsumedPendingNavigation()
+            } else if (pendingStartRoutineId != null && pendingStartRoutineId > 0L && routines.isNotEmpty()) {
+                if (timerState.isActive) {
+                    // Don't clobber an already running routine; bring user back to it
+                    navController.navigate(Routes.PLAYER) {
+                        launchSingleTop = true
+                    }
+                } else {
+                    val target = routines.firstOrNull { it.routine.id == pendingStartRoutineId }
+                    if (target != null && target.enabledActions.isNotEmpty()) {
+                        requestNotificationPermissionIfNeeded()
+                        app.timerController.startRoutine(target)
+                        navController.navigate(Routes.PLAYER) {
+                            launchSingleTop = true
+                        }
+                    }
+                }
+                onConsumedPendingNavigation()
             }
         }
 

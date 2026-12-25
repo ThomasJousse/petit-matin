@@ -116,6 +116,36 @@ object TimerStateReducer {
     }
 
     fun tickOneSecond(state: TimerSessionState): TimerTransition {
+        return advanceBySeconds(state, 1)
+    }
+
+    /**
+     * Advances the timer by [elapsedSeconds] (drift-free catch-up if the OS delayed a tick).
+     */
+    fun advanceBySeconds(state: TimerSessionState, elapsedSeconds: Int): TimerTransition {
+        if (elapsedSeconds <= 0) return TimerTransition(state)
+        var current = state
+        var chimeTriggered = false
+        var completedNow = false
+
+        repeat(elapsedSeconds) {
+            if (current.status != StepStatus.RUNNING && current.status != StepStatus.WAITING_NEXT) {
+                return@repeat
+            }
+            val single = tickSingleSecond(current)
+            current = single.state
+            if (single.stepFinishedChime) chimeTriggered = true
+            if (single.routineCompletedNow) completedNow = true
+        }
+
+        return TimerTransition(
+            state = current,
+            stepFinishedChime = chimeTriggered,
+            routineCompletedNow = completedNow,
+        )
+    }
+
+    private fun tickSingleSecond(state: TimerSessionState): TimerTransition {
         return when (state.status) {
             StepStatus.RUNNING -> {
                 val newElapsed = state.totalElapsedSeconds + 1

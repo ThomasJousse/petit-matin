@@ -14,6 +14,7 @@ import com.petitmatin.app.data.preferences.ChimeSound
 class ChimePlayer(private val context: Context) {
     private var activePlayer: MediaPlayer? = null
 
+    @Synchronized
     fun play(sound: ChimeSound, isPreview: Boolean = false) {
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val ringerMode = audioManager?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
@@ -36,28 +37,41 @@ class ChimePlayer(private val context: Context) {
         }
 
         runCatching {
-            activePlayer?.release()
-            activePlayer = null
+            releasePlayerLocked()
 
-            val afd = context.resources.openRawResourceFd(rawRes) ?: return
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
-                setOnCompletionListener { mp ->
-                    mp.release()
-                    if (activePlayer === mp) activePlayer = null
+            context.resources.openRawResourceFd(rawRes)?.use { afd ->
+                val player = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    setOnCompletionListener { mp -> releaseIfCurrent(mp) }
+                    setOnErrorListener { mp, _, _ ->
+                        releaseIfCurrent(mp)
+                        true
+                    }
+                    prepare()
+                    start()
                 }
-                prepare()
-                start()
+                activePlayer = player
             }
-            activePlayer = player
         }
+    }
+
+    @Synchronized
+    private fun releaseIfCurrent(player: MediaPlayer) {
+        runCatching { player.release() }
+        if (activePlayer === player) {
+            activePlayer = null
+        }
+    }
+
+    private fun releasePlayerLocked() {
+        runCatching { activePlayer?.release() }
+        activePlayer = null
     }
 
     private fun vibrateGently() {

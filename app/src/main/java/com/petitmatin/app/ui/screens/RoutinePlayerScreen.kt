@@ -2,6 +2,7 @@ package com.petitmatin.app.ui.screens
 
 import android.app.Activity
 import android.view.WindowManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -44,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +65,7 @@ import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.LittleSunMascot
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.util.TimeFormatters
+import kotlinx.coroutines.delay
 
 @Composable
 fun RoutinePlayerScreen(
@@ -88,6 +92,26 @@ fun RoutinePlayerScreen(
 
     var showQuitDialog by remember { mutableStateOf(false) }
 
+    // Keep estimated end time fresh even while paused or waiting
+    var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state.status, state.remainingSeconds, state.overtimeSeconds) {
+        clockMillis = System.currentTimeMillis()
+        if (state.status == StepStatus.PAUSED || state.status == StepStatus.WAITING_NEXT) {
+            while (true) {
+                delay(10_000L)
+                clockMillis = System.currentTimeMillis()
+            }
+        }
+    }
+
+    BackHandler(enabled = state.isActive || state.status == StepStatus.COMPLETED) {
+        if (state.status == StepStatus.COMPLETED) {
+            onDismissCompleted()
+        } else {
+            showQuitDialog = true
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -113,7 +137,7 @@ fun RoutinePlayerScreen(
         } else {
             val step = state.currentStep!!
             val estimatedEnd = TimeFormatters.formatEstimatedEndTime(
-                nowMillis = System.currentTimeMillis(),
+                nowMillis = clockMillis,
                 remainingSeconds = state.totalRemainingRoutineSeconds,
             )
 

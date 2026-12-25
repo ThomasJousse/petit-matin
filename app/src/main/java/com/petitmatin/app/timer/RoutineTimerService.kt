@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import com.petitmatin.app.PetitMatinApplication
 import kotlinx.coroutines.CoroutineScope
@@ -24,11 +25,13 @@ class RoutineTimerService : Service() {
         const val ACTION_SYNC = "com.petitmatin.app.action.SYNC"
         const val ACTION_TOGGLE_PAUSE = "com.petitmatin.app.action.TOGGLE_PAUSE"
         const val ACTION_NEXT_STEP = "com.petitmatin.app.action.NEXT_STEP"
+        private const val WAKE_LOCK_TIMEOUT_MS = 2 * 60 * 60 * 1000L // 2 hours safety cap
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tickerJob: Job? = null
     private var isForegroundStarted = false
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private val controller: RoutineTimerController
         get() = (application as PetitMatinApplication).timerController
@@ -43,13 +46,20 @@ class RoutineTimerService : Service() {
 
         val currentState = controller.state.value
         if (!currentState.isActive) {
+            // Avoid ForegroundServiceDidNotStartInTimeException on Android 12+ if started via startForegroundService
+            if (!isForegroundStarted) {
+                startOrUpdateForeground(currentState)
+            }
+            stopForegroundSafely()
+            releaseWakeLock()
             stopSelf()
             return START_NOT_STICKY
         }
 
         startOrUpdateForeground(currentState)
+        updateWakeLock(currentState)
         ensureTickerRunning()
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startOrUpdateForeground(state: TimerSessionState) {
@@ -71,42 +81,86 @@ class RoutineTimerService : Service() {
         }
     }
 
+    private fun updateWakeLock(state: TimerSessionState) {
+        val needsWake = state.status == StepStatus.RUNNING || state.status == StepStatus.WAITING_NEXT
+        if (needsWake) {
+            acquireWakeLock()
+        } else {
+            releaseWakeLock()
+        }
+    }
+
+    private fun acquireWakeLock() {
+        runCatching {
+            val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PetitMatin:RoutineTimer")
+                ?.apply { setReferenceCounted(false) }
+                ?.also { wakeLock = it }
+            if (wl != null && !wl.isHeld) {
+                wl.acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        runCatching {
+            wakeLock?.let { wl ->
+                if (wl.isHeld) wl.release()
+            }
+        }
+    }
+
     private fun ensureTickerRunning() {
         if (tickerJob?.isActive == true) return
         tickerJob = serviceScope.launch {
-            var nextTickAt = SystemClock.elapsedRealtime() + 1000L
+            var lastTickElapsed = SystemClock.elapsedRealtime()
             while (isActive) {
-                val waitMs = (nextTickAt - SystemClock.elapsedRealtime()).coerceAtLeast(50L)
+                val nowBeforeDelay = SystemClock.elapsedRealtime()
+                val nextTarget = lastTickElapsed + 1000L
+                val waitMs = (nextTarget - nowBeforeDelay).coerceIn(50L, 1000L)
                 delay(waitMs)
-                nextTickAt += 1000L
+
                 val now = SystemClock.elapsedRealtime()
-                if (now - nextTickAt > 2000L) {
-                    // Catch up anchor after deep doze pause
-                    nextTickAt = now + 1000L
-                }
+                val deltaSeconds = ((now - lastTickElapsed) / 1000L).toInt()
+                if (deltaSeconds <= 0) continue
+                lastTickElapsed += deltaSeconds * 1000L
 
                 val before = controller.state.value
                 if (!before.isActive) {
+                    stopForegroundSafely()
+                    releaseWakeLock()
                     stopSelf()
                     break
                 }
 
                 if (before.status == StepStatus.RUNNING || before.status == StepStatus.WAITING_NEXT) {
-                    controller.onSecondTick()
+                    controller.onSecondsElapsed(deltaSeconds)
                 }
 
                 val after = controller.state.value
                 if (!after.isActive) {
+                    stopForegroundSafely()
+                    releaseWakeLock()
                     stopSelf()
                     break
                 }
+                updateWakeLock(after)
                 startOrUpdateForeground(after)
             }
         }
     }
 
+    private fun stopForegroundSafely() {
+        if (isForegroundStarted) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            isForegroundStarted = false
+        }
+    }
+
     override fun onDestroy() {
         tickerJob?.cancel()
+        releaseWakeLock()
+        stopForegroundSafely()
         serviceScope.cancel()
         super.onDestroy()
     }

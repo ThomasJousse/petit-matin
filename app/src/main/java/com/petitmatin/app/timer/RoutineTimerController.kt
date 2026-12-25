@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
 import com.petitmatin.app.data.repository.RoutineRepository
 import kotlinx.coroutines.CoroutineScope
@@ -12,7 +13,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class RoutineTimerController(
@@ -22,6 +22,13 @@ class RoutineTimerController(
     private val chimePlayer: ChimePlayer,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val stateLock = Any()
+
+    @Volatile
+    private var cachedAutoAdvance: Boolean = false
+
+    @Volatile
+    private var cachedChimeSound: ChimeSound = ChimeSound.CARILLON
 
     private val _state = MutableStateFlow(TimerSessionState())
     val state: StateFlow<TimerSessionState> = _state.asStateFlow()
@@ -29,32 +36,43 @@ class RoutineTimerController(
     init {
         scope.launch {
             preferencesRepository.preferences.collect { prefs ->
-                _state.value = TimerStateReducer.updateAutoAdvance(_state.value, prefs.autoAdvance)
+                cachedAutoAdvance = prefs.autoAdvance
+                cachedChimeSound = prefs.chimeSound
+                synchronized(stateLock) {
+                    _state.value = TimerStateReducer.updateAutoAdvance(_state.value, prefs.autoAdvance)
+                }
             }
         }
     }
 
     fun startRoutine(routineWithActions: RoutineWithActions) {
         if (routineWithActions.enabledActions.isEmpty()) return
-        scope.launch {
-            val prefs = preferencesRepository.preferences.first()
-            _state.value = TimerStateReducer.start(routineWithActions, prefs.autoAdvance)
-            NotificationHelper.cancelStepFinishedAlert(appContext)
-            startServiceCommand(RoutineTimerService.ACTION_START)
+        synchronized(stateLock) {
+            _state.value = TimerStateReducer.start(routineWithActions, cachedAutoAdvance)
         }
+        NotificationHelper.cancelStepFinishedAlert(appContext)
+        startServiceCommand(RoutineTimerService.ACTION_START)
     }
 
     fun togglePause() {
-        _state.value = TimerStateReducer.togglePause(_state.value)
-        if (_state.value.isActive) {
+        val isActive = synchronized(stateLock) {
+            val next = TimerStateReducer.togglePause(_state.value)
+            _state.value = next
+            next.isActive
+        }
+        if (isActive) {
             startServiceCommand(RoutineTimerService.ACTION_SYNC)
         }
     }
 
     fun addOneMinute() {
-        _state.value = TimerStateReducer.addSeconds(_state.value, 60)
+        val isActive = synchronized(stateLock) {
+            val next = TimerStateReducer.addSeconds(_state.value, 60)
+            _state.value = next
+            next.isActive
+        }
         NotificationHelper.cancelStepFinishedAlert(appContext)
-        if (_state.value.isActive) {
+        if (isActive) {
             startServiceCommand(RoutineTimerService.ACTION_SYNC)
         }
     }
@@ -68,26 +86,31 @@ class RoutineTimerController(
     }
 
     fun stopAndReset() {
-        _state.value = TimerStateReducer.reset()
+        synchronized(stateLock) {
+            _state.value = TimerStateReducer.reset()
+        }
         NotificationHelper.cancelStepFinishedAlert(appContext)
         stopService()
     }
 
     fun dismissCompletedScreen() {
-        if (_state.value.status == StepStatus.COMPLETED) {
-            _state.value = TimerStateReducer.reset()
+        synchronized(stateLock) {
+            if (_state.value.status == StepStatus.COMPLETED) {
+                _state.value = TimerStateReducer.reset()
+            }
         }
     }
 
-    internal fun onSecondTick() {
-        val transition = TimerStateReducer.tickOneSecond(_state.value)
-        _state.value = transition.state
+    internal fun onSecondsElapsed(elapsedSeconds: Int) {
+        if (elapsedSeconds <= 0) return
+        val transition = synchronized(stateLock) {
+            val tr = TimerStateReducer.advanceBySeconds(_state.value, elapsedSeconds)
+            _state.value = tr.state
+            tr
+        }
 
         if (transition.stepFinishedChime) {
-            scope.launch {
-                val prefs = preferencesRepository.preferences.first()
-                chimePlayer.play(prefs.chimeSound, isPreview = false)
-            }
+            chimePlayer.play(cachedChimeSound, isPreview = false)
             if (transition.state.status == StepStatus.WAITING_NEXT) {
                 NotificationHelper.showStepFinishedAlert(appContext, transition.state)
             }
@@ -100,13 +123,14 @@ class RoutineTimerController(
 
     private fun advance(skipped: Boolean) {
         NotificationHelper.cancelStepFinishedAlert(appContext)
-        val transition = TimerStateReducer.advanceStep(_state.value, skipped = skipped)
-        _state.value = transition.state
+        val transition = synchronized(stateLock) {
+            val tr = TimerStateReducer.advanceStep(_state.value, skipped = skipped)
+            _state.value = tr.state
+            tr
+        }
+
         if (transition.routineCompletedNow) {
-            scope.launch {
-                val prefs = preferencesRepository.preferences.first()
-                chimePlayer.play(prefs.chimeSound, isPreview = false)
-            }
+            chimePlayer.play(cachedChimeSound, isPreview = false)
             onRoutineCompleted(transition.state)
         } else if (transition.state.isActive) {
             startServiceCommand(RoutineTimerService.ACTION_SYNC)
@@ -137,8 +161,9 @@ class RoutineTimerController(
     }
 
     private fun stopService() {
+        val stopIntent = Intent(appContext, RoutineTimerService::class.java)
         runCatching {
-            appContext.stopService(Intent(appContext, RoutineTimerService::class.java))
+            appContext.stopService(stopIntent)
         }
     }
 }

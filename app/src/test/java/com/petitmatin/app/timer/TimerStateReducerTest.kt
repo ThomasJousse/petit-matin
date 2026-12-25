@@ -93,4 +93,37 @@ class TimerStateReducerTest {
         assertTrue(completedLast.routineCompletedNow)
         assertEquals(1, completedLast.state.completedStepsCount)
     }
+
+    @Test
+    fun advanceBySecondsCatchesUpAcrossZeroInManualMode() {
+        val state = TimerStateReducer.startFromSteps(1L, "Matin", "☀️", sampleSteps(), autoAdvance = false)
+        // Jump 7 seconds on a 3-second step -> hits 0 and counts 4s overtime
+        val tr = TimerStateReducer.advanceBySeconds(state, 7)
+        assertTrue(tr.stepFinishedChime)
+        assertFalse(tr.routineCompletedNow)
+        assertEquals(StepStatus.WAITING_NEXT, tr.state.status)
+        assertEquals(0, tr.state.remainingSeconds)
+        assertEquals(4, tr.state.overtimeSeconds)
+        assertEquals(7, tr.state.totalElapsedSeconds)
+    }
+
+    @Test
+    fun advanceBySecondsCatchesUpAcrossStepsInAutoAdvanceMode() {
+        val state = TimerStateReducer.startFromSteps(1L, "Express", "⚡", sampleSteps(), autoAdvance = true)
+        // Total duration is 3 + 5 = 8s; jump 5s -> now 2s into step 2 (3s left)
+        val mid = TimerStateReducer.advanceBySeconds(state, 5)
+        assertTrue(mid.stepFinishedChime)
+        assertFalse(mid.routineCompletedNow)
+        assertEquals(1, mid.state.currentIndex)
+        assertEquals(3, mid.state.remainingSeconds)
+        assertEquals(1, mid.state.completedStepsCount)
+
+        // Jump 10s -> completes routine cleanly at exactly 8s elapsed
+        val end = TimerStateReducer.advanceBySeconds(mid.state, 10)
+        assertTrue(end.stepFinishedChime)
+        assertTrue(end.routineCompletedNow)
+        assertEquals(StepStatus.COMPLETED, end.state.status)
+        assertEquals(2, end.state.completedStepsCount)
+        assertEquals(8, end.state.totalElapsedSeconds)
+    }
 }
