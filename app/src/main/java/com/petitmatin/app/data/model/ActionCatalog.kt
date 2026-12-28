@@ -12,13 +12,6 @@ enum class ActionCategory(
     MAISON("Maison & Orga", "🏡"),
 }
 
-data class EmojiCategory(
-    val id: String,
-    val label: String,
-    val icon: String,
-    val emojis: List<String>,
-)
-
 data class CatalogAction(
     val id: String,
     val title: String,
@@ -330,53 +323,4 @@ object ActionCatalog {
 
     val onboardingIdeas: List<CatalogAction>
         get() = items.filter { it.featuredInOnboarding }
-
-    /**
-     * 72 icônes/emojis soigneusement choisis dans l'univers doux de Cocon, organisés en 6 thèmes.
-     */
-    val emojiCategories: List<EmojiCategory> = listOf(
-        EmojiCategory(
-            id = "drinks_food",
-            label = "Boisson & Repas",
-            icon = "☕",
-            emojis = listOf("💧", "☕", "🍵", "🧋", "🍋", "🥐", "🥣", "🍓", "🥑", "🥗", "🍯", "🫖"),
-        ),
-        EmojiCategory(
-            id = "body_care",
-            label = "Corps & Soin",
-            icon = "🫧",
-            emojis = listOf("🫧", "🚿", "🛁", "🪥", "🧴", "💆", "💅", "💄", "👚", "🧦", "💊", "🪞"),
-        ),
-        EmojiCategory(
-            id = "sport_move",
-            label = "Sport & Marche",
-            icon = "🚶",
-            emojis = listOf("🚶", "🏃", "🧘", "🤸", "🚴", "🏋️", "🏊", "🥾", "🩰", "🎾", "⛰️", "👟"),
-        ),
-        EmojiCategory(
-            id = "read_screen",
-            label = "Lecture & Créatif",
-            icon = "📖",
-            emojis = listOf("📖", "📚", "🎬", "📺", "🎧", "🎵", "🎙️", "📓", "✍️", "🎨", "🧶", "📷"),
-        ),
-        EmojiCategory(
-            id = "calm_moments",
-            label = "Calme & Moments",
-            icon = "🌙",
-            emojis = listOf("☀️", "🌤️", "🌅", "🌙", "⭐", "☁️", "🌬️", "🕯️", "📵", "🛌", "✨", "💛"),
-        ),
-        EmojiCategory(
-            id = "home_nature",
-            label = "Maison & Nature",
-            icon = "🏡",
-            emojis = listOf("🏡", "🛏️", "🪟", "🪴", "🌸", "🌿", "🧺", "🧹", "🗂️", "🎒", "🐾", "🐱"),
-        ),
-    )
-
-    val allActionEmojis: List<String> = emojiCategories.flatMap { it.emojis }.distinct()
-
-    val routineEmojis: List<String> = listOf(
-        "☀️", "🌙", "🌤️", "🌸", "☕", "🍵", "🌿", "✨", "🧘", "🏡", "⚡", "💛",
-        "🚶", "📖", "🫧", "🕯️", "🪴", "☁️"
-    )
 }

@@ -305,11 +305,4 @@ class CustomActionSyncTest {
         assertEquals(1, waterRows.size)
         assertTrue(waterRows.first().isDeleted)
     }
-
-    @Test
-    fun actionCatalogEmojisAreAllUniqueAndAtLeastSeventy() {
-        val all = ActionCatalog.allActionEmojis
-        assertTrue("Expected at least 70 emojis, got ${all.size}", all.size >= 70)
-        assertEquals(all.size, all.distinct().size)
-    }
 }

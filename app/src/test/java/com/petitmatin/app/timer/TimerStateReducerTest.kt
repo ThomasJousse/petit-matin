@@ -169,11 +169,4 @@ class TimerStateReducerTest {
         assertEquals("Marche sur tapis", videoOut.parentActionTitle)
         assertTrue(videoOut.wasSkipped)
     }
-
-    @Test
-    fun emojiCatalogHasAtLeast50UniqueIcons() {
-        val all = com.petitmatin.app.data.model.ActionCatalog.allActionEmojis
-        assertTrue("Expected >= 50 emojis, found ${all.size}", all.size >= 50)
-        assertEquals(all.size, all.distinct().size)
-    }
 }

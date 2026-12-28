@@ -1,5 +1,7 @@
 package com.petitmatin.app.ui.components
 
+import android.util.Log
+import android.view.ContextThemeWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,37 +10,59 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.petitmatin.app.data.model.ActionCatalog
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.emoji2.emojipicker.EmojiPickerView
+import com.petitmatin.app.R
+import com.petitmatin.app.util.EmojiSearchEntry
+import com.petitmatin.app.util.EmojiSearchIndex
+import com.petitmatin.app.util.EmojiSearchRepository
+
+private const val TAG = "EmojiPickerDialog"
 
 /**
- * Pastille cliquable montrant l'emoji choisi, ouvrant la grille thématique des 72 emojis.
+ * Pastille cliquable montrant l'emoji choisi, ouvrant le sélecteur officiel d'emojis Android
+ * avec barre de recherche en français.
  */
 @Composable
 fun EmojiPickerField(
@@ -75,7 +99,7 @@ fun EmojiPickerField(
             Column(modifier = Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "Touche pour choisir parmi ${ActionCatalog.allActionEmojis.size} icônes",
+                    text = "Touche pour choisir un emoji",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -100,88 +124,262 @@ fun EmojiPickerField(
     }
 }
 
+private sealed interface SearchIndexState {
+    data object Loading : SearchIndexState
+    data class Ready(val entries: List<EmojiSearchEntry>) : SearchIndexState
+    data object Error : SearchIndexState
+}
+
 @Composable
 fun EmojiPickerDialog(
     selectedEmoji: String,
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit,
 ) {
-    val categories = remember { ActionCatalog.emojiCategories }
-    var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-    val displayedEmojis = remember(selectedCategoryId) {
-        if (selectedCategoryId == null) {
-            ActionCatalog.allActionEmojis
-        } else {
-            categories.firstOrNull { it.id == selectedCategoryId }?.emojis ?: ActionCatalog.allActionEmojis
+    var searchQuery by remember { mutableStateOf("") }
+    var indexState by remember { mutableStateOf<SearchIndexState>(SearchIndexState.Loading) }
+
+    LaunchedEffect(Unit) {
+        indexState = try {
+            SearchIndexState.Ready(EmojiSearchRepository.loadEntries(context))
+        } catch (e: Exception) {
+            Log.e(TAG, "Impossible de charger l'index de recherche d'emojis", e)
+            SearchIndexState.Error
         }
     }
 
-    AlertDialog(
+    val searchResults = remember(searchQuery, indexState) {
+        val ready = indexState as? SearchIndexState.Ready ?: return@remember emptyList()
+        if (searchQuery.isBlank()) emptyList() else EmojiSearchIndex.search(ready.entries, searchQuery)
+    }
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choisir une icône") },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 540.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp,
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    item {
-                        FilterChip(
-                            selected = selectedCategoryId == null,
-                            onClick = { selectedCategoryId = null },
-                            label = { Text("Toutes (${ActionCatalog.allActionEmojis.size})") },
-                        )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(selectedEmoji, fontSize = 19.sp)
+                        }
                     }
-                    items(categories, key = { it.id }) { cat ->
-                        FilterChip(
-                            selected = selectedCategoryId == cat.id,
-                            onClick = { selectedCategoryId = cat.id },
-                            label = { Text("${cat.icon} ${cat.label}") },
-                        )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Choisir un emoji",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("Fermer")
                     }
                 }
 
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(6),
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { newValue ->
+                        val directEmoji = EmojiSearchIndex.extractDirectEmoji(newValue)
+                        if (directEmoji != null) {
+                            currentOnSelect(directEmoji)
+                        } else {
+                            searchQuery = newValue
+                        }
+                    },
+                    placeholder = { Text("Rechercher (ex. café, chat, sport…)") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Rechercher un emoji",
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Effacer la recherche",
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(250.dp),
+                        .weight(1f),
+                ) {
+                    if (searchQuery.isBlank()) {
+                        AndroidEmojiPickerBody(
+                            isDarkTheme = isDarkTheme,
+                            onEmojiPicked = { emoji -> currentOnSelect(emoji) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        EmojiSearchResultsBody(
+                            query = searchQuery,
+                            indexState = indexState,
+                            results = searchResults,
+                            selectedEmoji = selectedEmoji,
+                            onSelect = { emoji -> currentOnSelect(emoji) },
+                            onClearQuery = { searchQuery = "" },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AndroidEmojiPickerBody(
+    isDarkTheme: Boolean,
+    onEmojiPicked: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestOnEmojiPicked by rememberUpdatedState(onEmojiPicked)
+    key(isDarkTheme) {
+        AndroidView(
+            modifier = modifier,
+            factory = { ctx ->
+                val themeRes = if (isDarkTheme) {
+                    R.style.Theme_PetitMatin_EmojiPicker_Dark
+                } else {
+                    R.style.Theme_PetitMatin_EmojiPicker_Light
+                }
+                val themedContext = ContextThemeWrapper(ctx, themeRes)
+                EmojiPickerView(themedContext).apply {
+                    emojiGridColumns = 8
+                    setOnEmojiPickedListener { item ->
+                        latestOnEmojiPicked(item.emoji)
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun EmojiSearchResultsBody(
+    query: String,
+    indexState: SearchIndexState,
+    results: List<EmojiSearchEntry>,
+    selectedEmoji: String,
+    onSelect: (String) -> Unit,
+    onClearQuery: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (indexState) {
+        SearchIndexState.Loading -> {
+            Box(
+                modifier = modifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(32.dp))
+            }
+        }
+
+        SearchIndexState.Error -> {
+            Column(
+                modifier = modifier.padding(16.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = "La recherche d'emojis est indisponible pour le moment.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                TextButton(onClick = onClearQuery) {
+                    Text("Parcourir les catégories")
+                }
+            }
+        }
+
+        is SearchIndexState.Ready -> {
+            if (results.isEmpty()) {
+                Column(
+                    modifier = modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "Aucun emoji trouvé pour « ${query.trim()} ».",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                    TextButton(onClick = onClearQuery) {
+                        Text("Effacer la recherche")
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(7),
+                    modifier = modifier,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp),
+                    contentPadding = PaddingValues(vertical = 4.dp),
                 ) {
-                    items(displayedEmojis, key = { it }) { emoji ->
-                        val isChosen = emoji == selectedEmoji
+                    items(results, key = { it.emoji }) { entry ->
+                        val isChosen = entry.emoji == selectedEmoji
                         Surface(
-                            onClick = { onSelect(emoji) },
+                            onClick = { onSelect(entry.emoji) },
                             shape = CircleShape,
                             color = if (isChosen) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                             },
                             border = if (isChosen) {
                                 BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                             } else {
                                 null
                             },
-                            modifier = Modifier.aspectRatio(1f),
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .semantics {
+                                    if (entry.name.isNotBlank()) {
+                                        contentDescription = entry.name
+                                    }
+                                },
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Text(emoji, fontSize = 20.sp)
+                                Text(entry.emoji, fontSize = 22.sp)
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Fermer")
-            }
-        },
-    )
+        }
+    }
 }

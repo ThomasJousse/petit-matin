@@ -3,4 +3,22 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <style name="Theme.PetitMatin.EmojiPicker.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#D87A56</item>
+        <item name="android:colorControlNormal">#7B675D</item>
+        <item name="android:textColorPrimary">#3E2D24</item>
+        <item name="android:textColorSecondary">#7B675D</item>
+        <item name="android:colorButtonNormal">#FDF0E2</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+    </style>
+
+    <style name="Theme.PetitMatin.EmojiPicker.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#F2A582</item>
+        <item name="android:colorControlNormal">#C8B6A9</item>
+        <item name="android:textColorPrimary">#F6ECE2</item>
+        <item name="android:textColorSecondary">#C8B6A9</item>
+        <item name="android:colorButtonNormal">#362C27</item>
+        <item name="android:colorBackground">#28201D</item>
+    </style>
 </resources>
