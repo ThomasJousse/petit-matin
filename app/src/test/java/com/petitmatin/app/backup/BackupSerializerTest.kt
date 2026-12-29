@@ -3,6 +3,7 @@ package com.petitmatin.app.backup
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCategory
+import com.petitmatin.app.data.preferences.AppColorPalette
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 import org.junit.Assert.assertEquals
@@ -139,6 +140,7 @@ class BackupSerializerTest {
             keepScreenOn = false,
             chimeSound = ChimeSound.GOUTTE.name,
             themeMode = ThemeMode.DARK.name,
+            colorPalette = AppColorPalette.SAUGE_FORET.name,
             priorityHabits = listOf("  Marche sur tapis ", "lire un chapitre", "marche sur tapis"),
             remindersPaused = true,
         ),
@@ -373,6 +375,21 @@ class BackupSerializerTest {
             """.trimIndent(),
         )
         assertEquals(BackupErrorReason.INVALID_DATA, (invalidRemindersPaused as BackupParseResult.Error).reason)
+
+        val invalidColorPalette = BackupSerializer.decode(
+            """
+            {
+              "format": "cocon-backup",
+              "schemaVersion": 4,
+              "exportedAtMillis": 1,
+              "routines": [],
+              "actionLibrary": [],
+              "completionLogs": [],
+              "preferences": {"colorPalette": "ARC_EN_CIEL"}
+            }
+            """.trimIndent(),
+        )
+        assertEquals(BackupErrorReason.INVALID_DATA, (invalidColorPalette as BackupParseResult.Error).reason)
     }
 
     @Test
@@ -438,6 +455,37 @@ class BackupSerializerTest {
         val prefs = (result as BackupParseResult.Success).document.preferences
         assertEquals(false, prefs.remindersPaused)
         assertEquals(ThemeMode.LIGHT.name, prefs.themeMode)
+        assertEquals(AppColorPalette.AUBE_PECHE.name, prefs.colorPalette)
+    }
+
+    @Test
+    fun decodesLegacySchemaV3BackupWithoutColorPaletteField() {
+        val rawV3 = """
+            {
+              "format": "cocon-backup",
+              "schemaVersion": 3,
+              "exportedAtMillis": 1000,
+              "appVersion": "2.7.0",
+              "routines": [],
+              "actionLibrary": [],
+              "completionLogs": [],
+              "preferences": {
+                "onboardingDone": true,
+                "autoAdvance": false,
+                "keepScreenOn": true,
+                "chimeSound": "GOUTTE",
+                "themeMode": "DARK",
+                "priorityHabits": [],
+                "remindersPaused": true
+              }
+            }
+        """.trimIndent()
+
+        val result = BackupSerializer.decode(rawV3)
+        assertTrue("Expected success, got $result", result is BackupParseResult.Success)
+        val prefs = (result as BackupParseResult.Success).document.preferences
+        assertEquals(true, prefs.remindersPaused)
+        assertEquals(AppColorPalette.AUBE_PECHE.name, prefs.colorPalette)
     }
 
     @Test

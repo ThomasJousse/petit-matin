@@ -30,12 +30,26 @@ enum class ThemeMode(val label: String) {
     DARK("Sombre"),
 }
 
+enum class AppColorPalette(val label: String, val subtitle: String) {
+    AUBE_PECHE("Aube pêche", "Chaleureuse et douce au réveil"),
+    SAUGE_FORET("Sauge & forêt", "Fraîcheur végétale et apaisante"),
+    LAVANDE_SOIR("Lavande du soir", "Calme feutré et cocon du soir"),
+    SABLE_CHAUD("Sable chaud", "Douceur minérale et lumineuse"),
+    ;
+
+    companion object {
+        fun fromStored(name: String?): AppColorPalette =
+            entries.firstOrNull { it.name == name } ?: AUBE_PECHE
+    }
+}
+
 data class UserPreferences(
     val onboardingDone: Boolean = false,
     val autoAdvance: Boolean = false,
     val keepScreenOn: Boolean = true,
     val chimeSound: ChimeSound = ChimeSound.CARILLON,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val colorPalette: AppColorPalette = AppColorPalette.AUBE_PECHE,
     val lastUpdateCheckMillis: Long = 0L,
     val lastPromptedUpdateTag: String = "",
     val customActionsBackfilled: Boolean = false,
@@ -54,6 +68,7 @@ class UserPreferencesRepository(private val context: Context) {
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val CHIME_SOUND = stringPreferencesKey("chime_sound")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val LAST_PROMPTED_UPDATE_TAG = stringPreferencesKey("last_prompted_update_tag")
         val CUSTOM_ACTIONS_BACKFILLED = booleanPreferencesKey("custom_actions_backfilled")
@@ -73,6 +88,7 @@ class UserPreferencesRepository(private val context: Context) {
             themeMode = prefs[Keys.THEME_MODE]?.let { name ->
                 ThemeMode.entries.firstOrNull { it.name == name }
             } ?: ThemeMode.SYSTEM,
+            colorPalette = AppColorPalette.fromStored(prefs[Keys.COLOR_PALETTE]),
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             lastPromptedUpdateTag = prefs[Keys.LAST_PROMPTED_UPDATE_TAG] ?: "",
             customActionsBackfilled = prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] ?: false,
@@ -106,6 +122,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setColorPalette(palette: AppColorPalette) {
+        context.dataStore.edit { it[Keys.COLOR_PALETTE] = palette.name }
     }
 
     suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
@@ -220,6 +240,7 @@ class UserPreferencesRepository(private val context: Context) {
             ?: ChimeSound.CARILLON
         val theme = ThemeMode.entries.firstOrNull { it.name == backupPrefs.themeMode }
             ?: ThemeMode.SYSTEM
+        val palette = AppColorPalette.fromStored(backupPrefs.colorPalette)
         val normalizedPriorities = backupPrefs.priorityHabits
             .map(::normalizeHabitKey)
             .filter { it.isNotEmpty() }
@@ -231,6 +252,7 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.KEEP_SCREEN_ON] = backupPrefs.keepScreenOn
             prefs[Keys.CHIME_SOUND] = chime.name
             prefs[Keys.THEME_MODE] = theme.name
+            prefs[Keys.COLOR_PALETTE] = palette.name
             prefs[Keys.PRIORITY_HABITS] = normalizedPriorities
             prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] = true
             prefs[Keys.REMINDERS_PAUSED] = backupPrefs.remindersPaused

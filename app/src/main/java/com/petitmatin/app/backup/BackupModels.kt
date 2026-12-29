@@ -2,12 +2,13 @@ package com.petitmatin.app.backup
 
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.model.ActionCategory
+import com.petitmatin.app.data.preferences.AppColorPalette
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 
 const val BACKUP_FORMAT_ID = "cocon-backup"
-const val BACKUP_SCHEMA_VERSION = 3
-const val MAX_SUPPORTED_BACKUP_SCHEMA_VERSION = 3
+const val BACKUP_SCHEMA_VERSION = 4
+const val MAX_SUPPORTED_BACKUP_SCHEMA_VERSION = 4
 const val MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
 
 data class BackupDocument(
@@ -94,6 +95,7 @@ data class BackupPreferences(
     val keepScreenOn: Boolean = true,
     val chimeSound: String = ChimeSound.CARILLON.name,
     val themeMode: String = ThemeMode.SYSTEM.name,
+    val colorPalette: String = AppColorPalette.AUBE_PECHE.name,
     val priorityHabits: List<String> = emptyList(),
     val remindersPaused: Boolean = false,
 )

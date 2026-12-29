@@ -123,7 +123,10 @@ fun PetitMatinApp(
 
     val prefs = prefsState ?: UserPreferences()
 
-    PetitMatinTheme(themeMode = prefs.themeMode) {
+    PetitMatinTheme(
+        themeMode = prefs.themeMode,
+        colorPalette = prefs.colorPalette,
+    ) {
         if (prefsState == null) {
             Box(
                 modifier = Modifier
@@ -505,6 +508,9 @@ fun PetitMatinApp(
                         },
                         onSetThemeMode = { mode ->
                             scope.launch { app.preferencesRepository.setThemeMode(mode) }
+                        },
+                        onSetColorPalette = { palette ->
+                            scope.launch { app.preferencesRepository.setColorPalette(palette) }
                         },
                         onExportBackup = { uri ->
                             app.backupManager.exportToUri(uri)

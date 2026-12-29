@@ -3,6 +3,7 @@ package com.petitmatin.app.backup
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCategory
+import com.petitmatin.app.data.preferences.AppColorPalette
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
@@ -221,6 +222,7 @@ object BackupSerializer {
             "keepScreenOn" to JsonBool(prefs.keepScreenOn),
             "chimeSound" to JsonStr(prefs.chimeSound),
             "themeMode" to JsonStr(prefs.themeMode),
+            "colorPalette" to JsonStr(prefs.colorPalette),
             "priorityHabits" to JsonArr(
                 prefs.priorityHabits
                     .map(UserPreferencesRepository::normalizeHabitKey)
@@ -408,6 +410,12 @@ object BackupSerializer {
                 BackupErrorReason.INVALID_DATA,
                 "Le thème enregistré est invalide.",
             )
+        val paletteRaw = obj.optString("colorPalette", AppColorPalette.AUBE_PECHE.name)
+        val validPalette = AppColorPalette.entries.firstOrNull { it.name == paletteRaw }
+            ?: throw ValidationException(
+                BackupErrorReason.INVALID_DATA,
+                "La palette de couleurs enregistrée est invalide.",
+            )
         val prioritiesArr = obj.optArray("priorityHabits")
         val priorityHabits = prioritiesArr.items.map { item ->
             val str = item as? JsonStr ?: throw ValidationException(
@@ -423,6 +431,7 @@ object BackupSerializer {
             keepScreenOn = obj.optBoolean("keepScreenOn", default = true),
             chimeSound = validChime.name,
             themeMode = validTheme.name,
+            colorPalette = validPalette.name,
             priorityHabits = priorityHabits,
             remindersPaused = obj.optBoolean("remindersPaused", default = false),
         )

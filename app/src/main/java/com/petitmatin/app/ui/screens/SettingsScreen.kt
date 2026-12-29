@@ -4,8 +4,12 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,10 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FileOpen
@@ -53,7 +61,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,6 +72,7 @@ import com.petitmatin.app.backup.BackupActionResult
 import com.petitmatin.app.backup.BackupDocument
 import com.petitmatin.app.backup.BackupParseResult
 import com.petitmatin.app.backup.BackupSerializer
+import com.petitmatin.app.data.preferences.AppColorPalette
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 import com.petitmatin.app.data.preferences.UserPreferences
@@ -69,6 +80,8 @@ import com.petitmatin.app.feedback.FeedbackCategory
 import com.petitmatin.app.feedback.FeedbackSubmitResult
 import com.petitmatin.app.ui.components.FeedbackBottomSheet
 import com.petitmatin.app.ui.components.RemindersPausedBanner
+import com.petitmatin.app.ui.theme.colorSchemeFor
+import com.petitmatin.app.ui.theme.palettePreviewColors
 import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
@@ -93,6 +106,7 @@ fun SettingsScreen(
     onSetChimeSound: (ChimeSound) -> Unit,
     onPreviewChime: (ChimeSound) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetColorPalette: (AppColorPalette) -> Unit,
     onExportBackup: suspend (Uri) -> BackupActionResult,
     onReadBackupForPreview: suspend (Uri) -> BackupParseResult,
     onConfirmRestoreBackup: suspend (BackupDocument) -> BackupActionResult,
@@ -298,6 +312,11 @@ fun SettingsScreen(
 
         // Theme section
         item {
+            val isDarkPreview = when (preferences.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
             SettingsCard(title = "Apparence") {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     ThemeMode.entries.forEachIndexed { index, mode ->
@@ -313,6 +332,26 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = "Palette de couleurs",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = "Choisis l'ambiance douce qui t'accompagne au quotidien.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                ColorPaletteSelector(
+                    selectedPalette = preferences.colorPalette,
+                    darkTheme = isDarkPreview,
+                    onSelectPalette = onSetColorPalette,
+                )
             }
         }
 
@@ -855,5 +894,112 @@ private fun SettingToggleRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
         )
+    }
+}
+
+@Composable
+private fun ColorPaletteSelector(
+    selectedPalette: AppColorPalette,
+    darkTheme: Boolean,
+    onSelectPalette: (AppColorPalette) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AppColorPalette.entries.chunked(2).forEach { rowPalettes ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                rowPalettes.forEach { palette ->
+                    val isSelected = palette == selectedPalette
+                    val preview = palettePreviewColors(palette, darkTheme)
+                    val scheme = colorSchemeFor(palette, darkTheme)
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(18.dp))
+                            .selectable(
+                                selected = isSelected,
+                                role = Role.RadioButton,
+                                onClick = { onSelectPalette(palette) },
+                            ),
+                        shape = RoundedCornerShape(18.dp),
+                        color = preview.surfaceVariant,
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) preview.primary else scheme.outlineVariant,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(preview.primary, preview.secondary, preview.tertiary).forEach { dotColor ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = preview.background.copy(alpha = 0.8f),
+                                                    shape = CircleShape,
+                                                ),
+                                        )
+                                    }
+                                }
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(preview.primary),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = "Palette sélectionnée",
+                                            tint = scheme.onPrimary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.size(20.dp))
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = palette.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = preview.onBackground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = palette.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = preview.onBackground.copy(alpha = 0.75f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -40,6 +40,7 @@ class BackupManager(
                     keepScreenOn = prefs.keepScreenOn,
                     chimeSound = prefs.chimeSound.name,
                     themeMode = prefs.themeMode.name,
+                    colorPalette = prefs.colorPalette.name,
                     priorityHabits = prefs.priorityHabits.sorted(),
                     remindersPaused = prefs.remindersPaused,
                 ),
