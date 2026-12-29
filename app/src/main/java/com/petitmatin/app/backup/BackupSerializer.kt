@@ -229,6 +229,7 @@ object BackupSerializer {
                     .sorted()
                     .map(::JsonStr),
             ),
+            "remindersPaused" to JsonBool(prefs.remindersPaused),
         ),
     )
 
@@ -423,6 +424,7 @@ object BackupSerializer {
             chimeSound = validChime.name,
             themeMode = validTheme.name,
             priorityHabits = priorityHabits,
+            remindersPaused = obj.optBoolean("remindersPaused", default = false),
         )
     }
 

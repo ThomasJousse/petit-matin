@@ -3,12 +3,18 @@ package com.petitmatin.app.reminder
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.petitmatin.app.PetitMatinApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootReceiver : BroadcastReceiver() {
+    companion object {
+        private const val TAG = "BootReceiver"
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         val validActions = setOf(
             Intent.ACTION_BOOT_COMPLETED,
@@ -25,11 +31,15 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (app != null) {
-                    val routines = app.routineRepository.getRoutinesWithReminders()
-                    routines.forEach { routine ->
-                        app.reminderScheduler.scheduleForRoutine(routine)
-                    }
+                    val prefs = app.preferencesRepository.preferences.first()
+                    val routines = app.routineRepository.getAllRoutines()
+                    app.reminderScheduler.syncAllRoutines(
+                        routines = routines,
+                        remindersPaused = prefs.remindersPaused,
+                    )
                 }
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed syncing reminders after system broadcast", e)
             } finally {
                 pendingResult.finish()
             }

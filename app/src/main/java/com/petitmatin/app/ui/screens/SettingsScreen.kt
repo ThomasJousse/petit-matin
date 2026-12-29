@@ -68,6 +68,7 @@ import com.petitmatin.app.data.preferences.UserPreferences
 import com.petitmatin.app.feedback.FeedbackCategory
 import com.petitmatin.app.feedback.FeedbackSubmitResult
 import com.petitmatin.app.ui.components.FeedbackBottomSheet
+import com.petitmatin.app.ui.components.RemindersPausedBanner
 import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
@@ -83,8 +84,10 @@ fun SettingsScreen(
     preferences: UserPreferences,
     updateState: UpdateState,
     libraryActionsCount: Int,
+    activeRemindersCount: Int,
     isRoutineTimerActive: Boolean,
     onOpenActionLibrary: () -> Unit,
+    onSetRemindersPaused: (Boolean) -> Unit,
     onSetAutoAdvance: (Boolean) -> Unit,
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSetChimeSound: (ChimeSound) -> Unit,
@@ -160,6 +163,33 @@ fun SettingsScreen(
                     onDownloadUpdate = onDownloadUpdate,
                     onInstallReadyUpdate = onInstallReadyUpdate,
                     onRetryUpdate = onRetryUpdate,
+                )
+            }
+        }
+
+        if (preferences.remindersPaused) {
+            item(key = "reminders_paused_banner") {
+                RemindersPausedBanner(
+                    onResumeReminders = { onSetRemindersPaused(false) },
+                )
+            }
+        }
+
+        // Reminders section
+        item(key = "reminders_settings") {
+            SettingsCard(title = "Rappels") {
+                SettingToggleRow(
+                    title = "Mode pause / vacances",
+                    subtitle = when {
+                        preferences.remindersPaused ->
+                            "Tous tes rappels sont suspendus pour le moment. Désactive ce mode pour les replanifier automatiquement."
+                        activeRemindersCount > 0 ->
+                            "Suspend temporairement tes $activeRemindersCount rappel${if (activeRemindersCount > 1) "s" else ""} sans perdre tes horaires habituels."
+                        else ->
+                            "Suspend temporairement tous les rappels de routine en un clic sans perdre tes horaires."
+                    },
+                    checked = preferences.remindersPaused,
+                    onCheckedChange = onSetRemindersPaused,
                 )
             }
         }
@@ -545,7 +575,14 @@ private fun BackupImportConfirmDialog(
                         Text("• $sessionsText", style = MaterialTheme.typography.bodyMedium)
                         if (summary.activeRemindersCount > 0) {
                             val remindersText = "${summary.activeRemindersCount} rappel${if (summary.activeRemindersCount > 1) "s" else ""} actif${if (summary.activeRemindersCount > 1) "s" else ""}"
-                            Text("• $remindersText (replanifiés automatiquement)", style = MaterialTheme.typography.bodyMedium)
+                            val suffix = if (preview.document.preferences.remindersPaused) {
+                                "(en pause vacances)"
+                            } else {
+                                "(replanifiés automatiquement)"
+                            }
+                            Text("• $remindersText $suffix", style = MaterialTheme.typography.bodyMedium)
+                        } else if (preview.document.preferences.remindersPaused) {
+                            Text("• Mode pause / vacances actif", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }

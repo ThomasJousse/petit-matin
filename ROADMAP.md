@@ -21,9 +21,9 @@
 - [x] Mémoriser les suggestions ignorées pour ne pas redemander tant que les habitudes ne changent pas significativement.
 
 ## Lot 5 — Rappels plus souples : snooze et mode vacances
-- [ ] Ajouter une action « Dans 15 min » directement sur la notification de rappel pour programmer un report ponctuel sans modifier l'horaire habituel de la routine (avec tests unitaires).
-- [ ] Ajouter un « Mode pause / vacances » dans les préférences utilisateur et les Réglages pour suspendre tous les rappels en un clic puis les replanifier automatiquement à la désactivation (y compris au redémarrage via `BootReceiver`).
-- [ ] Afficher un bandeau discret dans les Réglages et l'éditeur de routine lorsque les rappels sont en pause vacances, et inclure ce réglage dans la sauvegarde JSON.
+- [x] Ajouter une action « Dans 15 min » directement sur la notification de rappel pour programmer un report ponctuel sans modifier l'horaire habituel de la routine (avec tests unitaires).
+- [x] Ajouter un « Mode pause / vacances » dans les préférences utilisateur et les Réglages pour suspendre tous les rappels en un clic puis les replanifier automatiquement à la désactivation (y compris au redémarrage via `BootReceiver`).
+- [x] Afficher un bandeau discret dans les Réglages et l'éditeur de routine lorsque les rappels sont en pause vacances, et inclure ce réglage dans la sauvegarde JSON.
 
 ## Lot 6 — Palettes de couleurs douces et mise à jour de la documentation
 - [ ] Ajouter 4 palettes de couleurs apaisantes dans `Theme.kt` et `UserPreferencesRepository` (*Aube pêche* actuelle, *Sauge & forêt*, *Lavande du soir*, *Sable chaud*), chacune déclinée en mode clair et mode sombre, et les inclure dans la sauvegarde JSON.

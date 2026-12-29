@@ -6,8 +6,8 @@ import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 
 const val BACKUP_FORMAT_ID = "cocon-backup"
-const val BACKUP_SCHEMA_VERSION = 2
-const val MAX_SUPPORTED_BACKUP_SCHEMA_VERSION = 2
+const val BACKUP_SCHEMA_VERSION = 3
+const val MAX_SUPPORTED_BACKUP_SCHEMA_VERSION = 3
 const val MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
 
 data class BackupDocument(
@@ -95,6 +95,7 @@ data class BackupPreferences(
     val chimeSound: String = ChimeSound.CARILLON.name,
     val themeMode: String = ThemeMode.SYSTEM.name,
     val priorityHabits: List<String> = emptyList(),
+    val remindersPaused: Boolean = false,
 )
 
 data class BackupSummary(

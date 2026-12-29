@@ -41,6 +41,7 @@ class BackupManager(
                     chimeSound = prefs.chimeSound.name,
                     themeMode = prefs.themeMode.name,
                     priorityHabits = prefs.priorityHabits.sorted(),
+                    remindersPaused = prefs.remindersPaused,
                 ),
             )
             val jsonBytes = BackupSerializer.encode(document).toByteArray(Charsets.UTF_8)
@@ -129,19 +130,25 @@ class BackupManager(
 
             routineRepository.ensureBuiltInLibrarySeeded()
 
-            // Cancel previously scheduled alarms and reschedule all active restored reminders
+            // Cancel previously scheduled alarms and sync restored reminders according to vacation mode
             oldRoutineIds.forEach { oldId ->
                 reminderScheduler.cancelForRoutine(oldId)
             }
-            restoredRoutines.forEach { routine ->
-                reminderScheduler.scheduleForRoutine(routine)
-            }
+            val remindersPaused = document.preferences.remindersPaused
+            reminderScheduler.syncAllRoutines(
+                routines = restoredRoutines,
+                remindersPaused = remindersPaused,
+            )
 
             val activeReminders = restoredRoutines.count { it.reminderEnabled }
-            val reminderSuffix = if (activeReminders > 0) {
-                " ($activeReminders rappel${if (activeReminders > 1) "s" else ""} replanifié${if (activeReminders > 1) "s" else ""})"
-            } else {
-                ""
+            val reminderSuffix = when {
+                activeReminders > 0 && remindersPaused ->
+                    " ($activeReminders rappel${if (activeReminders > 1) "s" else ""} en pause vacances)"
+                activeReminders > 0 ->
+                    " ($activeReminders rappel${if (activeReminders > 1) "s" else ""} replanifié${if (activeReminders > 1) "s" else ""})"
+                remindersPaused ->
+                    " (mode pause vacances actif)"
+                else -> ""
             }
             BackupActionResult.Success("Sauvegarde restaurée avec succès ✨$reminderSuffix")
         } catch (e: Exception) {

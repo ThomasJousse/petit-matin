@@ -100,6 +100,7 @@ import com.petitmatin.app.history.DurationSuggestion
 import com.petitmatin.app.ui.components.DurationSuggestionsCard
 import com.petitmatin.app.ui.components.EmojiPickerDialog
 import com.petitmatin.app.ui.components.EmojiPickerField
+import com.petitmatin.app.ui.components.RemindersPausedBanner
 import com.petitmatin.app.util.TimeFormatters
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,8 +109,10 @@ fun RoutineEditorScreen(
     routineWithActions: RoutineWithActions?,
     customActions: List<CustomActionEntity>,
     durationSuggestions: List<DurationSuggestion>,
+    remindersPaused: Boolean,
     canDeleteRoutine: Boolean,
     onBack: () -> Unit,
+    onResumeReminders: () -> Unit,
     onUpdateRoutine: (RoutineEntity) -> Unit,
     onSetDefault: (Long) -> Unit,
     onDeleteRoutine: (RoutineEntity) -> Unit,
@@ -302,10 +305,21 @@ fun RoutineEditorScreen(
                 }
             }
 
+            // Discreet vacation-mode banner when all reminders are paused
+            if (remindersPaused) {
+                item(key = "editor_reminders_paused_banner") {
+                    RemindersPausedBanner(
+                        subtitle = "Ce rappel est conservé mais ne sonnera pas tant que le mode pause / vacances est actif.",
+                        onResumeReminders = onResumeReminders,
+                    )
+                }
+            }
+
             // Reminder card
             item {
                 ReminderConfigCard(
                     routine = routine,
+                    remindersPaused = remindersPaused,
                     onToggleReminder = { enabled ->
                         if (enabled) onRequestNotificationPermission()
                         val safeMask = if (enabled && (routine.reminderDaysMask and 0b1111111) == 0) {
@@ -572,6 +586,7 @@ fun RoutineEditorScreen(
 @Composable
 private fun ReminderConfigCard(
     routine: RoutineEntity,
+    remindersPaused: Boolean,
     onToggleReminder: (Boolean) -> Unit,
     onPickTime: () -> Unit,
     onToggleDay: (Int) -> Unit,
@@ -605,7 +620,8 @@ private fun ReminderConfigCard(
                         Text("Rappel programmé", style = MaterialTheme.typography.titleMedium)
                         Text(
                             text = if (routine.reminderEnabled) {
-                                "${TimeFormatters.formatClockTime(routine.reminderHour, routine.reminderMinute)} • ${TimeFormatters.formatDaysMask(routine.reminderDaysMask)}"
+                                val scheduleLabel = "${TimeFormatters.formatClockTime(routine.reminderHour, routine.reminderMinute)} • ${TimeFormatters.formatDaysMask(routine.reminderDaysMask)}"
+                                if (remindersPaused) "$scheduleLabel • en pause vacances" else scheduleLabel
                             } else {
                                 "Désactivé"
                             },

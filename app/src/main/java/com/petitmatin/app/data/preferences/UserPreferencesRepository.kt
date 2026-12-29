@@ -43,6 +43,8 @@ data class UserPreferences(
     val priorityHabits: Set<String> = emptySet(),
     /** Dismissed smart duration suggestions so we don't nag until habits shift significantly. */
     val dismissedDurationSuggestions: Set<DismissedDurationSuggestion> = emptySet(),
+    /** Vacation / pause mode suspending all scheduled routine reminders without losing schedules. */
+    val remindersPaused: Boolean = false,
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -57,6 +59,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CUSTOM_ACTIONS_BACKFILLED = booleanPreferencesKey("custom_actions_backfilled")
         val PRIORITY_HABITS = stringSetPreferencesKey("priority_habits")
         val DISMISSED_DURATION_SUGGESTIONS = stringSetPreferencesKey("dismissed_duration_suggestions")
+        val REMINDERS_PAUSED = booleanPreferencesKey("reminders_paused")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -81,6 +84,7 @@ class UserPreferencesRepository(private val context: Context) {
             dismissedDurationSuggestions = DurationSuggestionAnalyzer.decodeDismissedSuggestions(
                 prefs[Keys.DISMISSED_DURATION_SUGGESTIONS].orEmpty(),
             ),
+            remindersPaused = prefs[Keys.REMINDERS_PAUSED] ?: false,
         )
     }
 
@@ -114,6 +118,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setCustomActionsBackfilled(done: Boolean) {
         context.dataStore.edit { it[Keys.CUSTOM_ACTIONS_BACKFILLED] = done }
+    }
+
+    suspend fun setRemindersPaused(paused: Boolean) {
+        context.dataStore.edit { it[Keys.REMINDERS_PAUSED] = paused }
     }
 
     suspend fun togglePriorityHabit(title: String) {
@@ -225,6 +233,7 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.THEME_MODE] = theme.name
             prefs[Keys.PRIORITY_HABITS] = normalizedPriorities
             prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] = true
+            prefs[Keys.REMINDERS_PAUSED] = backupPrefs.remindersPaused
             prefs.remove(Keys.DISMISSED_DURATION_SUGGESTIONS)
         }
     }

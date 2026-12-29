@@ -56,6 +56,9 @@ class RoutineRepository(
     suspend fun getRoutinesWithReminders(): List<RoutineEntity> =
         routineDao.getRoutinesWithReminders()
 
+    suspend fun getAllRoutines(): List<RoutineEntity> =
+        routineDao.getAllRoutines()
+
     suspend fun getAllRoutineIds(): List<Long> =
         routineDao.getAllRoutines().map { it.id }
 

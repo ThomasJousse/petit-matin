@@ -9,6 +9,9 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.petitmatin.app.MainActivity
 import com.petitmatin.app.R
+import com.petitmatin.app.reminder.ReminderPolicy
+import com.petitmatin.app.reminder.ReminderReceiver
+import com.petitmatin.app.reminder.ReminderTimeCalculator
 import com.petitmatin.app.util.TimeFormatters
 
 object NotificationHelper {
@@ -19,6 +22,7 @@ object NotificationHelper {
     const val TIMER_NOTIFICATION_ID = 1001
     const val STEP_DONE_NOTIFICATION_ID = 1002
     const val REMINDER_NOTIFICATION_BASE_ID = 2000
+    private const val REMINDER_SNOOZE_ACTION_BASE_ID = 5000
 
     const val EXTRA_OPEN_TIMER = "extra_open_timer"
     const val EXTRA_START_ROUTINE_ID = "extra_start_routine_id"
@@ -159,7 +163,13 @@ object NotificationHelper {
         manager.cancel(STEP_DONE_NOTIFICATION_ID)
     }
 
-    fun showMorningReminder(context: Context, routineId: Long, routineName: String, routineEmoji: String) {
+    fun showMorningReminder(
+        context: Context,
+        routineId: Long,
+        routineName: String,
+        routineEmoji: String,
+        isSnoozed: Boolean = false,
+    ) {
         ensureChannels(context)
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -172,16 +182,42 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val snoozeIntent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderPolicy.ACTION_SNOOZE_REMINDER
+            putExtra(ReminderReceiver.EXTRA_ROUTINE_ID, routineId)
+            putExtra(ReminderReceiver.EXTRA_ROUTINE_NAME, routineName)
+            putExtra(ReminderReceiver.EXTRA_ROUTINE_EMOJI, routineEmoji)
+            putExtra(ReminderReceiver.EXTRA_SNOOZE_MINUTES, ReminderTimeCalculator.DEFAULT_SNOOZE_MINUTES)
+        }
+        val snoozePending = PendingIntent.getBroadcast(
+            context,
+            (REMINDER_SNOOZE_ACTION_BASE_ID + routineId.toInt()),
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val title = if (isSnoozed) {
+            "$routineEmoji Rappel reporté : « $routineName »"
+        } else {
+            "$routineEmoji C'est l'heure de « $routineName »"
+        }
+
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDER)
             .setSmallIcon(R.drawable.ic_stat_sun)
-            .setContentTitle("$routineEmoji C'est l'heure de « $routineName »")
+            .setContentTitle(title)
             .setContentText("Touche pour démarrer ta routine en douceur.")
             .setAutoCancel(true)
             .setContentIntent(pending)
+            .addAction(0, "Dans 15 min", snoozePending)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(REMINDER_NOTIFICATION_BASE_ID + routineId.toInt(), notification)
+    }
+
+    fun cancelMorningReminder(context: Context, routineId: Long) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.cancel(REMINDER_NOTIFICATION_BASE_ID + routineId.toInt())
     }
 }

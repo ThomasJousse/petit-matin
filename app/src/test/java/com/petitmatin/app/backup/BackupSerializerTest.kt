@@ -140,6 +140,7 @@ class BackupSerializerTest {
             chimeSound = ChimeSound.GOUTTE.name,
             themeMode = ThemeMode.DARK.name,
             priorityHabits = listOf("  Marche sur tapis ", "lire un chapitre", "marche sur tapis"),
+            remindersPaused = true,
         ),
     )
 
@@ -357,6 +358,21 @@ class BackupSerializerTest {
             """.trimIndent(),
         )
         assertEquals(BackupErrorReason.INVALID_DATA, (invalidMood as BackupParseResult.Error).reason)
+
+        val invalidRemindersPaused = BackupSerializer.decode(
+            """
+            {
+              "format": "cocon-backup",
+              "schemaVersion": 3,
+              "exportedAtMillis": 1,
+              "routines": [],
+              "actionLibrary": [],
+              "completionLogs": [],
+              "preferences": {"remindersPaused": "yes"}
+            }
+            """.trimIndent(),
+        )
+        assertEquals(BackupErrorReason.INVALID_DATA, (invalidRemindersPaused as BackupParseResult.Error).reason)
     }
 
     @Test
@@ -392,6 +408,36 @@ class BackupSerializerTest {
         assertEquals("Matin doux", log.routineName)
         assertNull(log.mood)
         assertNull(log.note)
+        assertEquals(false, result.document.preferences.remindersPaused)
+    }
+
+    @Test
+    fun decodesLegacySchemaV2BackupWithoutRemindersPausedField() {
+        val rawV2 = """
+            {
+              "format": "cocon-backup",
+              "schemaVersion": 2,
+              "exportedAtMillis": 1000,
+              "appVersion": "2.7.0",
+              "routines": [],
+              "actionLibrary": [],
+              "completionLogs": [],
+              "preferences": {
+                "onboardingDone": true,
+                "autoAdvance": true,
+                "keepScreenOn": true,
+                "chimeSound": "CARILLON",
+                "themeMode": "LIGHT",
+                "priorityHabits": []
+              }
+            }
+        """.trimIndent()
+
+        val result = BackupSerializer.decode(rawV2)
+        assertTrue("Expected success, got $result", result is BackupParseResult.Success)
+        val prefs = (result as BackupParseResult.Success).document.preferences
+        assertEquals(false, prefs.remindersPaused)
+        assertEquals(ThemeMode.LIGHT.name, prefs.themeMode)
     }
 
     @Test

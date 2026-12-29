@@ -47,6 +47,36 @@ class ReminderTimeCalculatorTest {
     }
 
     @Test
+    fun computeSnoozeTriggerAddsFifteenMinutesByDefaultAndCrossesMidnightCleanly() {
+        val zone = ZoneId.of("Europe/Paris")
+        val now = ZonedDateTime.of(2026, 12, 28, 23, 50, 0, 0, zone)
+        val triggerMillis = ReminderTimeCalculator.computeSnoozeTriggerMillis(now)
+        val actual = Instant.ofEpochMilli(triggerMillis).atZone(zone)
+        assertEquals(2026, actual.year)
+        assertEquals(12, actual.monthValue)
+        assertEquals(29, actual.dayOfMonth)
+        assertEquals(0, actual.hour)
+        assertEquals(5, actual.minute)
+    }
+
+    @Test
+    fun computeSnoozeTriggerCoercesNonPositiveDurationsToAtLeastOneMinute() {
+        val baseMillis = 1_767_000_000_000L
+        assertEquals(
+            baseMillis + 60_000L,
+            ReminderTimeCalculator.computeSnoozeTriggerMillis(baseMillis, snoozeMinutes = 0),
+        )
+        assertEquals(
+            baseMillis + 60_000L,
+            ReminderTimeCalculator.computeSnoozeTriggerMillis(baseMillis, snoozeMinutes = -10),
+        )
+        assertEquals(
+            baseMillis + 15 * 60_000L,
+            ReminderTimeCalculator.computeSnoozeTriggerMillis(baseMillis),
+        )
+    }
+
+    @Test
     fun timeFormattersProduceCleanFrenchStrings() {
         assertEquals("05:00", TimeFormatters.formatCountdown(300))
         assertEquals("00:45", TimeFormatters.formatCountdown(45))

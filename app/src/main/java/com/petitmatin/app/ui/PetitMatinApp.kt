@@ -66,6 +66,7 @@ import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -270,6 +271,28 @@ fun PetitMatinApp(
             }
         }
 
+        val setRemindersPaused: (Boolean) -> Unit = { paused ->
+            scope.launch {
+                app.preferencesRepository.setRemindersPaused(paused)
+                val allRoutines = app.routineRepository.getAllRoutines()
+                val activeCount = allRoutines.count { it.reminderEnabled }
+                if (!paused && activeCount > 0) {
+                    requestNotificationPermissionIfNeeded()
+                }
+                app.reminderScheduler.syncAllRoutines(
+                    routines = allRoutines,
+                    remindersPaused = paused,
+                )
+                val message = when {
+                    paused -> "Mode pause / vacances activé — tes rappels sont suspendus 🏖️"
+                    activeCount > 0 ->
+                        "Rappels réactivés ($activeCount rappel${if (activeCount > 1) "s" else ""} replanifié${if (activeCount > 1) "s" else ""}) ✨"
+                    else -> "Mode pause / vacances désactivé ✨"
+                }
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -462,10 +485,12 @@ fun PetitMatinApp(
                         preferences = prefs,
                         updateState = updateState,
                         libraryActionsCount = customActions.size,
+                        activeRemindersCount = routines.count { it.routine.reminderEnabled },
                         isRoutineTimerActive = timerState.isActive,
                         onOpenActionLibrary = {
                             navController.navigate(Routes.ACTION_LIBRARY)
                         },
+                        onSetRemindersPaused = setRemindersPaused,
                         onSetAutoAdvance = { enabled ->
                             scope.launch { app.preferencesRepository.setAutoAdvance(enabled) }
                         },
@@ -488,7 +513,7 @@ fun PetitMatinApp(
                             app.backupManager.readAndValidateFromUri(uri)
                         },
                         onConfirmRestoreBackup = { document ->
-                            if (document.routines.any { it.reminderEnabled }) {
+                            if (!document.preferences.remindersPaused && document.routines.any { it.reminderEnabled }) {
                                 requestNotificationPermissionIfNeeded()
                             }
                             app.backupManager.restoreBackup(document)
@@ -572,12 +597,18 @@ fun PetitMatinApp(
                         routineWithActions = routineWithActions,
                         customActions = customActions,
                         durationSuggestions = editorDurationSuggestions,
+                        remindersPaused = prefs.remindersPaused,
                         canDeleteRoutine = routines.size > 1,
                         onBack = { navController.popBackStack() },
+                        onResumeReminders = { setRemindersPaused(false) },
                         onUpdateRoutine = { updated ->
                             scope.launch {
                                 app.routineRepository.updateRoutine(updated)
-                                app.reminderScheduler.scheduleForRoutine(updated)
+                                val isPaused = app.preferencesRepository.preferences.first().remindersPaused
+                                app.reminderScheduler.scheduleForRoutine(
+                                    routine = updated,
+                                    remindersPaused = isPaused,
+                                )
                             }
                         },
                         onSetDefault = { id ->
