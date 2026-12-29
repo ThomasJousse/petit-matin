@@ -54,6 +54,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.emoji2.emojipicker.EmojiPickerView
 import com.petitmatin.app.R
+import com.petitmatin.app.data.preferences.AppColorPalette
+import com.petitmatin.app.ui.theme.LocalColorPalette
 import com.petitmatin.app.util.EmojiSearchEntry
 import com.petitmatin.app.util.EmojiSearchIndex
 import com.petitmatin.app.util.EmojiSearchRepository
@@ -139,6 +141,7 @@ fun EmojiPickerDialog(
     val context = LocalContext.current
     val currentOnSelect by rememberUpdatedState(onSelect)
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val colorPalette = LocalColorPalette.current
 
     var searchQuery by remember { mutableStateOf("") }
     var indexState by remember { mutableStateOf<SearchIndexState>(SearchIndexState.Loading) }
@@ -238,6 +241,7 @@ fun EmojiPickerDialog(
                 ) {
                     if (searchQuery.isBlank()) {
                         AndroidEmojiPickerBody(
+                            colorPalette = colorPalette,
                             isDarkTheme = isDarkTheme,
                             onEmojiPicked = { emoji -> currentOnSelect(emoji) },
                             modifier = Modifier.fillMaxSize(),
@@ -259,22 +263,45 @@ fun EmojiPickerDialog(
     }
 }
 
+internal fun emojiPickerThemeRes(
+    palette: AppColorPalette,
+    isDarkTheme: Boolean,
+): Int = when (palette) {
+    AppColorPalette.AUBE_PECHE -> if (isDarkTheme) {
+        R.style.Theme_PetitMatin_EmojiPicker_AubePeche_Dark
+    } else {
+        R.style.Theme_PetitMatin_EmojiPicker_AubePeche_Light
+    }
+    AppColorPalette.SAUGE_FORET -> if (isDarkTheme) {
+        R.style.Theme_PetitMatin_EmojiPicker_SaugeForet_Dark
+    } else {
+        R.style.Theme_PetitMatin_EmojiPicker_SaugeForet_Light
+    }
+    AppColorPalette.LAVANDE_SOIR -> if (isDarkTheme) {
+        R.style.Theme_PetitMatin_EmojiPicker_LavandeSoir_Dark
+    } else {
+        R.style.Theme_PetitMatin_EmojiPicker_LavandeSoir_Light
+    }
+    AppColorPalette.SABLE_CHAUD -> if (isDarkTheme) {
+        R.style.Theme_PetitMatin_EmojiPicker_SableChaud_Dark
+    } else {
+        R.style.Theme_PetitMatin_EmojiPicker_SableChaud_Light
+    }
+}
+
 @Composable
 private fun AndroidEmojiPickerBody(
+    colorPalette: AppColorPalette,
     isDarkTheme: Boolean,
     onEmojiPicked: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val latestOnEmojiPicked by rememberUpdatedState(onEmojiPicked)
-    key(isDarkTheme) {
+    key(colorPalette, isDarkTheme) {
         AndroidView(
             modifier = modifier,
             factory = { ctx ->
-                val themeRes = if (isDarkTheme) {
-                    R.style.Theme_PetitMatin_EmojiPicker_Dark
-                } else {
-                    R.style.Theme_PetitMatin_EmojiPicker_Light
-                }
+                val themeRes = emojiPickerThemeRes(colorPalette, isDarkTheme)
                 val themedContext = ContextThemeWrapper(ctx, themeRes)
                 EmojiPickerView(themedContext).apply {
                     emojiGridColumns = 8

@@ -4,7 +4,8 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
-    <style name="Theme.PetitMatin.EmojiPicker.Light" parent="android:Theme.Material.Light.NoActionBar">
+    <!-- Palette 1 : Aube pêche -->
+    <style name="Theme.PetitMatin.EmojiPicker.AubePeche.Light" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#D87A56</item>
         <item name="android:colorControlNormal">#7B675D</item>
         <item name="android:textColorPrimary">#3E2D24</item>
@@ -13,12 +14,69 @@
         <item name="android:colorBackground">#FFFFFF</item>
     </style>
 
-    <style name="Theme.PetitMatin.EmojiPicker.Dark" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.PetitMatin.EmojiPicker.AubePeche.Dark" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorAccent">#F2A582</item>
         <item name="android:colorControlNormal">#C8B6A9</item>
         <item name="android:textColorPrimary">#F6ECE2</item>
         <item name="android:textColorSecondary">#C8B6A9</item>
         <item name="android:colorButtonNormal">#362C27</item>
         <item name="android:colorBackground">#28201D</item>
+    </style>
+
+    <!-- Palette 2 : Sauge & forêt -->
+    <style name="Theme.PetitMatin.EmojiPicker.SaugeForet.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#4B7F65</item>
+        <item name="android:colorControlNormal">#52665B</item>
+        <item name="android:textColorPrimary">#203028</item>
+        <item name="android:textColorSecondary">#52665B</item>
+        <item name="android:colorButtonNormal">#E7F1EB</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+    </style>
+
+    <style name="Theme.PetitMatin.EmojiPicker.SaugeForet.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#8EC4A6</item>
+        <item name="android:colorControlNormal">#B3C4BA</item>
+        <item name="android:textColorPrimary">#EAF3ED</item>
+        <item name="android:textColorSecondary">#B3C4BA</item>
+        <item name="android:colorButtonNormal">#28342E</item>
+        <item name="android:colorBackground">#1D2621</item>
+    </style>
+
+    <!-- Palette 3 : Lavande du soir -->
+    <style name="Theme.PetitMatin.EmojiPicker.LavandeSoir.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#7663A0</item>
+        <item name="android:colorControlNormal">#635975</item>
+        <item name="android:textColorPrimary">#2B2337</item>
+        <item name="android:textColorSecondary">#635975</item>
+        <item name="android:colorButtonNormal">#F0EAF8</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+    </style>
+
+    <style name="Theme.PetitMatin.EmojiPicker.LavandeSoir.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#C2B0EA</item>
+        <item name="android:colorControlNormal">#BFB6CF</item>
+        <item name="android:textColorPrimary">#F2ECF9</item>
+        <item name="android:textColorSecondary">#BFB6CF</item>
+        <item name="android:colorButtonNormal">#2E293A</item>
+        <item name="android:colorBackground">#221E2B</item>
+    </style>
+
+    <!-- Palette 4 : Sable chaud -->
+    <style name="Theme.PetitMatin.EmojiPicker.SableChaud.Light" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#966B3C</item>
+        <item name="android:colorControlNormal">#6B6051</item>
+        <item name="android:textColorPrimary">#322A21</item>
+        <item name="android:textColorSecondary">#6B6051</item>
+        <item name="android:colorButtonNormal">#F2ECE0</item>
+        <item name="android:colorBackground">#FFFFFF</item>
+    </style>
+
+    <style name="Theme.PetitMatin.EmojiPicker.SableChaud.Dark" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#DFBA89</item>
+        <item name="android:colorControlNormal">#C4BAAB</item>
+        <item name="android:textColorPrimary">#F4EFE6</item>
+        <item name="android:textColorSecondary">#C4BAAB</item>
+        <item name="android:colorButtonNormal">#332D25</item>
+        <item name="android:colorBackground">#25211B</item>
     </style>
 </resources>

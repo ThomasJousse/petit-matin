@@ -3,6 +3,7 @@ package com.petitmatin.app.ui.theme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import com.petitmatin.app.data.preferences.AppColorPalette
+import com.petitmatin.app.ui.components.emojiPickerThemeRes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -100,5 +101,16 @@ class AppColorPaletteTest {
         val l2 = bg.luminance().toDouble()
         val ratio = (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
         assertTrue("$label contrast ratio was %.2f, expected >= %.1f".format(ratio, minRatio), ratio >= minRatio)
+    }
+
+    @Test
+    fun emojiPickerResolvesDistinctThemeForEveryPaletteAndMode() {
+        val resolvedThemes = AppColorPalette.entries.flatMap { palette ->
+            listOf(false, true).map { dark ->
+                emojiPickerThemeRes(palette, isDarkTheme = dark)
+            }
+        }
+        assertEquals(8, resolvedThemes.toSet().size)
+        assertTrue(resolvedThemes.all { it != 0 })
     }
 }

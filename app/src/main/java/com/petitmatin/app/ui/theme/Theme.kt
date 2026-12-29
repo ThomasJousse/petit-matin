@@ -9,6 +9,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -368,6 +370,8 @@ private val PetitMatinShapes = Shapes(
     extraLarge = RoundedCornerShape(32.dp),
 )
 
+val LocalColorPalette = staticCompositionLocalOf { AppColorPalette.AUBE_PECHE }
+
 @Composable
 fun PetitMatinTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -380,10 +384,12 @@ fun PetitMatinTheme(
         ThemeMode.DARK -> true
     }
 
-    MaterialTheme(
-        colorScheme = colorSchemeFor(colorPalette, darkTheme),
-        typography = PetitMatinTypography,
-        shapes = PetitMatinShapes,
-        content = content,
-    )
+    CompositionLocalProvider(LocalColorPalette provides colorPalette) {
+        MaterialTheme(
+            colorScheme = colorSchemeFor(colorPalette, darkTheme),
+            typography = PetitMatinTypography,
+            shapes = PetitMatinShapes,
+            content = content,
+        )
+    }
 }
