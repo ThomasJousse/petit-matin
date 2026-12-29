@@ -30,4 +30,7 @@ interface CustomActionDao {
 
     @Delete
     suspend fun delete(action: CustomActionEntity)
+
+    @Query("DELETE FROM custom_actions")
+    suspend fun deleteAll()
 }

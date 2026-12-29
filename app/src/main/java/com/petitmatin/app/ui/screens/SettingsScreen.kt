@@ -1,5 +1,8 @@
 package com.petitmatin.app.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,7 +23,10 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SaveAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,19 +41,27 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.BuildConfig
+import com.petitmatin.app.backup.BackupActionResult
+import com.petitmatin.app.backup.BackupDocument
+import com.petitmatin.app.backup.BackupParseResult
+import com.petitmatin.app.backup.BackupSerializer
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 import com.petitmatin.app.data.preferences.UserPreferences
@@ -57,6 +71,11 @@ import com.petitmatin.app.ui.components.FeedbackBottomSheet
 import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -64,12 +83,16 @@ fun SettingsScreen(
     preferences: UserPreferences,
     updateState: UpdateState,
     libraryActionsCount: Int,
+    isRoutineTimerActive: Boolean,
     onOpenActionLibrary: () -> Unit,
     onSetAutoAdvance: (Boolean) -> Unit,
     onSetKeepScreenOn: (Boolean) -> Unit,
     onSetChimeSound: (ChimeSound) -> Unit,
     onPreviewChime: (ChimeSound) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onExportBackup: suspend (Uri) -> BackupActionResult,
+    onReadBackupForPreview: suspend (Uri) -> BackupParseResult,
+    onConfirmRestoreBackup: suspend (BackupDocument) -> BackupActionResult,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AvailableUpdate) -> Unit,
     onInstallReadyUpdate: () -> Unit,
@@ -77,8 +100,43 @@ fun SettingsScreen(
     onSubmitFeedback: suspend (FeedbackCategory, String) -> FeedbackSubmitResult,
     modifier: Modifier = Modifier,
 ) {
+    val scope = rememberCoroutineScope()
     var showFeedbackSheet by remember { mutableStateOf(false) }
+    var backupBusyLabel by remember { mutableStateOf<String?>(null) }
+    var backupFeedback by remember { mutableStateOf<BackupActionResult?>(null) }
+    var pendingImport by remember { mutableStateOf<BackupParseResult.Success?>(null) }
     val prioritizeUpdates = UpdatePromptPolicy.shouldPrioritizeInSettings(updateState)
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null || backupBusyLabel != null) return@rememberLauncherForActivityResult
+        backupFeedback = null
+        backupBusyLabel = "Export de la sauvegarde en cours…"
+        scope.launch {
+            backupFeedback = onExportBackup(uri)
+            backupBusyLabel = null
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || backupBusyLabel != null) return@rememberLauncherForActivityResult
+        backupFeedback = null
+        backupBusyLabel = "Vérification du fichier de sauvegarde…"
+        scope.launch {
+            when (val result = onReadBackupForPreview(uri)) {
+                is BackupParseResult.Success -> {
+                    pendingImport = result
+                }
+                is BackupParseResult.Error -> {
+                    backupFeedback = BackupActionResult.Error(result.userMessage)
+                }
+            }
+            backupBusyLabel = null
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -228,6 +286,26 @@ fun SettingsScreen(
             }
         }
 
+        // Backup & restore section
+        item {
+            BackupSettingsCard(
+                busyLabel = backupBusyLabel,
+                feedback = backupFeedback,
+                onExportClick = {
+                    exportLauncher.launch(BackupSerializer.defaultBackupFileName())
+                },
+                onImportClick = {
+                    importLauncher.launch(
+                        arrayOf(
+                            "application/json",
+                            "text/plain",
+                            "application/octet-stream",
+                        ),
+                    )
+                },
+            )
+        }
+
         // In-app updates section (placed at bottom when already up to date)
         if (!prioritizeUpdates) {
             item(key = "updates_bottom") {
@@ -296,6 +374,222 @@ fun SettingsScreen(
             onSubmit = onSubmitFeedback,
         )
     }
+
+    pendingImport?.let { preview ->
+        BackupImportConfirmDialog(
+            preview = preview,
+            isRestoring = backupBusyLabel != null,
+            isRoutineTimerActive = isRoutineTimerActive,
+            onDismiss = {
+                if (backupBusyLabel == null) {
+                    pendingImport = null
+                }
+            },
+            onConfirm = {
+                if (backupBusyLabel != null) return@BackupImportConfirmDialog
+                backupBusyLabel = "Restauration en cours…"
+                scope.launch {
+                    val result = onConfirmRestoreBackup(preview.document)
+                    backupBusyLabel = null
+                    pendingImport = null
+                    backupFeedback = result
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun BackupSettingsCard(
+    busyLabel: String?,
+    feedback: BackupActionResult?,
+    onExportClick: () -> Unit,
+    onImportClick: () -> Unit,
+) {
+    val isBusy = busyLabel != null
+    SettingsCard(title = "Sauvegarde et restauration") {
+        Text(
+            text = "Exporte tes routines, ta bibliothèque d'actions, ton historique et tes préférences dans un fichier (Google Drive ou stockage du téléphone) pour ne rien perdre.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        Button(
+            onClick = onExportClick,
+            enabled = !isBusy,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Exporter ma sauvegarde")
+        }
+
+        OutlinedButton(
+            onClick = onImportClick,
+            enabled = !isBusy,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+        ) {
+            Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Importer une sauvegarde")
+        }
+
+        if (busyLabel != null) {
+            Row(
+                modifier = Modifier.padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = busyLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+
+        if (feedback != null) {
+            val isError = feedback is BackupActionResult.Error
+            val message = when (feedback) {
+                is BackupActionResult.Success -> feedback.message
+                is BackupActionResult.Error -> feedback.message
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = if (isError) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                },
+            ) {
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isError) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackupImportConfirmDialog(
+    preview: BackupParseResult.Success,
+    isRestoring: Boolean,
+    isRoutineTimerActive: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val summary = preview.summary
+    val formattedDate = remember(summary.exportedAtMillis) {
+        if (summary.exportedAtMillis > 0L) {
+            val formatter = DateTimeFormatter.ofPattern("d MMMM yyyy 'à' HH'h'mm", Locale.FRENCH)
+            Instant.ofEpochMilli(summary.exportedAtMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(formatter)
+        } else {
+            null
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Restaurer cette sauvegarde ?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (formattedDate != null) {
+                    val versionSuffix = summary.appVersion.takeIf { it.isNotBlank() }?.let { " • v$it" } ?: ""
+                    Text(
+                        text = "Sauvegarde du $formattedDate$versionSuffix",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val routinesText = "${summary.routinesCount} routine${if (summary.routinesCount > 1) "s" else ""}"
+                        val stepsText = "${summary.routineStepsCount} étape${if (summary.routineStepsCount > 1) "s" else ""}"
+                        val actionsText = "${summary.libraryActionsCount} action${if (summary.libraryActionsCount > 1) "s" else ""} dans la bibliothèque"
+                        val sessionsText = "${summary.completionLogsCount} session${if (summary.completionLogsCount > 1) "s" else ""} dans l'historique"
+
+                        Text(
+                            text = "Contenu détecté :",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text("• $routinesText ($stepsText)", style = MaterialTheme.typography.bodyMedium)
+                        Text("• $actionsText", style = MaterialTheme.typography.bodyMedium)
+                        Text("• $sessionsText", style = MaterialTheme.typography.bodyMedium)
+                        if (summary.activeRemindersCount > 0) {
+                            val remindersText = "${summary.activeRemindersCount} rappel${if (summary.activeRemindersCount > 1) "s" else ""} actif${if (summary.activeRemindersCount > 1) "s" else ""}"
+                            Text("• $remindersText (replanifiés automatiquement)", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Cette action remplacera tes routines, ton historique et tes préférences actuels par le contenu de ce fichier.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (isRoutineTimerActive) {
+                    Text(
+                        text = "Le chrono en cours sera arrêté avant la restauration.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                enabled = !isRestoring,
+            ) {
+                if (isRestoring) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text("Restaurer")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isRestoring,
+            ) {
+                Text("Annuler")
+            }
+        },
+    )
 }
 
 @Composable

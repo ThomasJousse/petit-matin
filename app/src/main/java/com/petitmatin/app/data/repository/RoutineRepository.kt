@@ -1,5 +1,11 @@
 package com.petitmatin.app.data.repository
 
+import com.petitmatin.app.backup.BackupCompletionLog
+import com.petitmatin.app.backup.BackupCompletionStepLog
+import com.petitmatin.app.backup.BackupLibraryAction
+import com.petitmatin.app.backup.BackupRoutine
+import com.petitmatin.app.backup.BackupRoutineAction
+import com.petitmatin.app.backup.BackupRoutineSubAction
 import com.petitmatin.app.data.local.CompletionDao
 import com.petitmatin.app.data.local.CompletionLogEntity
 import com.petitmatin.app.data.local.CompletionLogWithSteps
@@ -22,10 +28,17 @@ import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+data class DatabaseBackupSnapshot(
+    val routines: List<BackupRoutine>,
+    val actionLibrary: List<BackupLibraryAction>,
+    val completionLogs: List<BackupCompletionLog>,
+)
+
 class RoutineRepository(
     private val routineDao: RoutineDao,
     private val customActionDao: CustomActionDao,
     private val completionDao: CompletionDao,
+    private val runInTransaction: suspend (suspend () -> Unit) -> Unit = { block -> block() },
 ) {
     private val librarySeedMutex = Mutex()
     fun observeRoutines(): Flow<List<RoutineWithActions>> =
@@ -39,6 +52,218 @@ class RoutineRepository(
 
     suspend fun getRoutinesWithReminders(): List<RoutineEntity> =
         routineDao.getRoutinesWithReminders()
+
+    suspend fun getAllRoutineIds(): List<Long> =
+        routineDao.getAllRoutines().map { it.id }
+
+    suspend fun exportBackupSnapshot(): DatabaseBackupSnapshot {
+        val routines = routineDao.getAllRoutinesWithActions().map { rwa ->
+            BackupRoutine(
+                id = rwa.routine.id,
+                name = rwa.routine.name,
+                emoji = rwa.routine.emoji,
+                isDefault = rwa.routine.isDefault,
+                reminderEnabled = rwa.routine.reminderEnabled,
+                reminderHour = rwa.routine.reminderHour,
+                reminderMinute = rwa.routine.reminderMinute,
+                reminderDaysMask = rwa.routine.reminderDaysMask,
+                sortOrder = rwa.routine.sortOrder,
+                moment = rwa.routine.moment,
+                actions = rwa.sortedActionsWithSubActions.map { act ->
+                    BackupRoutineAction(
+                        title = act.action.title,
+                        emoji = act.action.emoji,
+                        durationSeconds = act.action.durationSeconds,
+                        note = act.action.note,
+                        sortOrder = act.action.sortOrder,
+                        isEnabled = act.action.isEnabled,
+                        subActions = act.sortedSubActions.map { sub ->
+                            BackupRoutineSubAction(
+                                title = sub.title,
+                                emoji = sub.emoji,
+                                sortOrder = sub.sortOrder,
+                            )
+                        },
+                    )
+                },
+            )
+        }
+
+        val actionLibrary = customActionDao.getAllIncludingDeleted().map { item ->
+            BackupLibraryAction(
+                title = item.title,
+                emoji = item.emoji,
+                defaultDurationSeconds = item.defaultDurationSeconds,
+                note = item.note,
+                category = item.category,
+                createdAtMillis = item.createdAtMillis,
+                sourceBuiltInId = item.sourceBuiltInId,
+                isDeleted = item.isDeleted,
+            )
+        }
+
+        val completionLogs = completionDao.getAllLogsWithSteps().map { logWithSteps ->
+            BackupCompletionLog(
+                routineId = logWithSteps.log.routineId,
+                routineName = logWithSteps.log.routineName,
+                routineEmoji = logWithSteps.log.routineEmoji,
+                completedDate = logWithSteps.log.completedDate,
+                completedAtMillis = logWithSteps.log.completedAtMillis,
+                totalDurationSeconds = logWithSteps.log.totalDurationSeconds,
+                completedStepsCount = logWithSteps.log.completedStepsCount,
+                totalStepsCount = logWithSteps.log.totalStepsCount,
+                steps = logWithSteps.sortedSteps.map { step ->
+                    BackupCompletionStepLog(
+                        actionTitle = step.actionTitle,
+                        actionEmoji = step.actionEmoji,
+                        plannedDurationSeconds = step.plannedDurationSeconds,
+                        actualDurationSeconds = step.actualDurationSeconds,
+                        wasSkipped = step.wasSkipped,
+                        stepOrder = step.stepOrder,
+                        isSubAction = step.isSubAction,
+                        parentActionTitle = step.parentActionTitle,
+                    )
+                },
+            )
+        }
+
+        return DatabaseBackupSnapshot(
+            routines = routines,
+            actionLibrary = actionLibrary,
+            completionLogs = completionLogs,
+        )
+    }
+
+    /**
+     * Atomically replaces all routines, steps, sub-actions, library actions (including tombstones),
+     * and completion history with the provided backup snapshot.
+     * Returns the newly inserted routines (with their generated IDs) for reminder rescheduling.
+     */
+    suspend fun restoreBackupSnapshot(
+        routines: List<BackupRoutine>,
+        actionLibrary: List<BackupLibraryAction>,
+        completionLogs: List<BackupCompletionLog>,
+    ): List<RoutineEntity> = librarySeedMutex.withLock {
+        val insertedRoutines = mutableListOf<RoutineEntity>()
+        runInTransaction {
+            routineDao.deleteAllSubActions()
+            routineDao.deleteAllActions()
+            routineDao.deleteAllRoutines()
+            customActionDao.deleteAll()
+            completionDao.deleteAllStepLogs()
+            completionDao.deleteAllLogs()
+
+            val defaultIndex = routines.indexOfFirst { it.isDefault }
+                .let { idx -> if (idx >= 0) idx else if (routines.isNotEmpty()) 0 else -1 }
+            val routineIdMap = mutableMapOf<Long, Long>()
+
+            routines.forEachIndexed { routineIdx, backupRoutine ->
+                val entityToInsert = RoutineEntity(
+                    id = 0L,
+                    name = backupRoutine.name.trim().ifEmpty { "Ma routine" },
+                    emoji = backupRoutine.emoji.ifBlank { "☀️" },
+                    isDefault = routineIdx == defaultIndex,
+                    reminderEnabled = backupRoutine.reminderEnabled,
+                    reminderHour = backupRoutine.reminderHour.coerceIn(0, 23),
+                    reminderMinute = backupRoutine.reminderMinute.coerceIn(0, 59),
+                    reminderDaysMask = backupRoutine.reminderDaysMask and 0b1111111,
+                    sortOrder = backupRoutine.sortOrder.coerceAtLeast(0),
+                    moment = RoutineMoment.fromStored(backupRoutine.moment).name,
+                )
+                val newRoutineId = routineDao.insertRoutine(entityToInsert)
+                insertedRoutines.add(entityToInsert.copy(id = newRoutineId))
+                if (backupRoutine.id > 0L) {
+                    routineIdMap[backupRoutine.id] = newRoutineId
+                }
+
+                backupRoutine.actions.forEachIndexed { actionIdx, backupAction ->
+                    val newActionId = routineDao.insertAction(
+                        RoutineActionEntity(
+                            id = 0L,
+                            routineId = newRoutineId,
+                            title = backupAction.title.trim(),
+                            emoji = backupAction.emoji.ifBlank { "✨" },
+                            durationSeconds = backupAction.durationSeconds.coerceAtLeast(10),
+                            note = backupAction.note.trim(),
+                            sortOrder = backupAction.sortOrder.coerceAtLeast(0).let {
+                                if (backupRoutine.actions.size > 1 && it == 0 && actionIdx > 0) actionIdx else it
+                            },
+                            isEnabled = backupAction.isEnabled,
+                        ),
+                    )
+                    if (backupAction.subActions.isNotEmpty()) {
+                        routineDao.insertSubActions(
+                            backupAction.subActions.mapIndexed { subIdx, sub ->
+                                RoutineSubActionEntity(
+                                    id = 0L,
+                                    actionId = newActionId,
+                                    title = sub.title.trim(),
+                                    emoji = sub.emoji.ifBlank { "✨" },
+                                    sortOrder = sub.sortOrder.coerceAtLeast(0).let {
+                                        if (backupAction.subActions.size > 1 && it == 0 && subIdx > 0) subIdx else it
+                                    },
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (actionLibrary.isNotEmpty()) {
+                customActionDao.insertAll(
+                    actionLibrary.map { item ->
+                        CustomActionEntity(
+                            id = 0L,
+                            title = item.title.trim(),
+                            emoji = item.emoji.ifBlank { "✨" },
+                            defaultDurationSeconds = item.defaultDurationSeconds.coerceAtLeast(15),
+                            note = item.note.trim(),
+                            category = ActionCategory.entries
+                                .firstOrNull { it.name == item.category }
+                                ?.name
+                                ?: ActionCategory.ESPRIT.name,
+                            createdAtMillis = item.createdAtMillis.coerceAtLeast(0L),
+                            sourceBuiltInId = item.sourceBuiltInId,
+                            isDeleted = item.isDeleted,
+                        )
+                    },
+                )
+            }
+
+            completionLogs.forEach { backupLog ->
+                val mappedRoutineId = routineIdMap[backupLog.routineId] ?: backupLog.routineId
+                val logEntity = CompletionLogEntity(
+                    id = 0L,
+                    routineId = mappedRoutineId,
+                    routineName = backupLog.routineName.trim(),
+                    routineEmoji = backupLog.routineEmoji.ifBlank { "☀️" },
+                    completedDate = backupLog.completedDate,
+                    completedAtMillis = backupLog.completedAtMillis.coerceAtLeast(0L),
+                    totalDurationSeconds = backupLog.totalDurationSeconds.coerceAtLeast(0),
+                    completedStepsCount = backupLog.completedStepsCount.coerceAtLeast(0),
+                    totalStepsCount = backupLog.totalStepsCount.coerceAtLeast(0),
+                )
+                val stepEntities = backupLog.steps.mapIndexed { idx, step ->
+                    CompletionStepLogEntity(
+                        id = 0L,
+                        completionLogId = 0L,
+                        actionTitle = step.actionTitle.trim(),
+                        actionEmoji = step.actionEmoji.ifBlank { "✨" },
+                        plannedDurationSeconds = step.plannedDurationSeconds.coerceAtLeast(0),
+                        actualDurationSeconds = step.actualDurationSeconds.coerceAtLeast(0),
+                        wasSkipped = step.wasSkipped,
+                        stepOrder = step.stepOrder.coerceAtLeast(0).let {
+                            if (backupLog.steps.size > 1 && it == 0 && idx > 0) idx else it
+                        },
+                        isSubAction = step.isSubAction,
+                        parentActionTitle = step.parentActionTitle.trim(),
+                    )
+                }
+                completionDao.insertLogWithSteps(logEntity, stepEntities)
+            }
+        }
+        insertedRoutines
+    }
 
     fun observeLogsForMonth(yearMonthPrefix: String): Flow<List<CompletionLogEntity>> =
         completionDao.observeLogsForMonth(yearMonthPrefix)

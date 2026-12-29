@@ -1,6 +1,8 @@
 package com.petitmatin.app
 
 import android.app.Application
+import androidx.room.withTransaction
+import com.petitmatin.app.backup.BackupManager
 import com.petitmatin.app.data.local.PetitMatinDatabase
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
 import com.petitmatin.app.data.repository.RoutineRepository
@@ -36,6 +38,9 @@ class PetitMatinApplication : Application() {
     lateinit var feedbackClient: FeedbackClient
         private set
 
+    lateinit var backupManager: BackupManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         NotificationHelper.ensureChannels(this)
@@ -45,6 +50,7 @@ class PetitMatinApplication : Application() {
             routineDao = database.routineDao(),
             customActionDao = database.customActionDao(),
             completionDao = database.completionDao(),
+            runInTransaction = { block -> database.withTransaction(block) },
         )
         chimePlayer = ChimePlayer(this)
         reminderScheduler = ReminderScheduler(this)
@@ -59,5 +65,12 @@ class PetitMatinApplication : Application() {
             preferencesRepository = preferencesRepository,
         )
         feedbackClient = FeedbackClient()
+        backupManager = BackupManager(
+            appContext = this,
+            routineRepository = routineRepository,
+            preferencesRepository = preferencesRepository,
+            reminderScheduler = reminderScheduler,
+            timerController = timerController,
+        )
     }
 }

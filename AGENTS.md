@@ -26,7 +26,7 @@ Dès qu'une évolution ou correction utilisateur est terminée et vérifiée (ou
 3. Commiter, créer le tag `vX.Y.Z` et pousser la branche `main` **et** le tag (`git push origin main vX.Y.Z`) pour publier la GitHub Release automatiquement.
 
 ## Invariants d'architecture
-1. **Découpage par couche** : `data/` (Room, DataStore, `RoutineRepository`), logique métier pure et testable sans Android dans `history/`, `timer/`, `reminder/`, `util/`, `update/`, `feedback/`, et interface Compose dans `ui/`.
+1. **Découpage par couche** : `data/` (Room, DataStore, `RoutineRepository`), logique métier pure et testable sans Android dans `backup/`, `history/`, `timer/`, `reminder/`, `util/`, `update/`, `feedback/`, et interface Compose dans `ui/`.
 2. **Préservation des données** : toute évolution Room doit utiliser une `Migration` SQL explicite et non destructive (jamais de suppression silencieuse ni de `fallbackToDestructiveMigration`).
 3. **Cohérence des habitudes et du catalogue** : les idées intégrées supprimées utilisent un soft-delete (`isDeleted = true` + `sourceBuiltInId`), et tout renommage depuis la bibliothèque passe par `updateCustomActionAndSync` (routines, sous-actions, historique et priorités).
 4. **Philosophie produit Cocon** : ton bienveillant en français, pas de streak punitif remis à zéro (force d'habitude lissée par moyenne exponentielle).

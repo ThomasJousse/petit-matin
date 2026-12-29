@@ -26,6 +26,19 @@ interface RoutineDao {
     @Query("SELECT * FROM routines ORDER BY isDefault DESC, sortOrder ASC, id ASC")
     suspend fun getAllRoutines(): List<RoutineEntity>
 
+    @Transaction
+    @Query("SELECT * FROM routines ORDER BY isDefault DESC, sortOrder ASC, id ASC")
+    suspend fun getAllRoutinesWithActions(): List<RoutineWithActions>
+
+    @Query("DELETE FROM routine_sub_actions")
+    suspend fun deleteAllSubActions()
+
+    @Query("DELETE FROM routine_actions")
+    suspend fun deleteAllActions()
+
+    @Query("DELETE FROM routines")
+    suspend fun deleteAllRoutines()
+
     @Query("SELECT * FROM routines WHERE reminderEnabled = 1")
     suspend fun getRoutinesWithReminders(): List<RoutineEntity>
 

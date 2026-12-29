@@ -368,6 +368,7 @@ fun PetitMatinApp(
                         preferences = prefs,
                         updateState = updateState,
                         libraryActionsCount = customActions.size,
+                        isRoutineTimerActive = timerState.isActive,
                         onOpenActionLibrary = {
                             navController.navigate(Routes.ACTION_LIBRARY)
                         },
@@ -385,6 +386,18 @@ fun PetitMatinApp(
                         },
                         onSetThemeMode = { mode ->
                             scope.launch { app.preferencesRepository.setThemeMode(mode) }
+                        },
+                        onExportBackup = { uri ->
+                            app.backupManager.exportToUri(uri)
+                        },
+                        onReadBackupForPreview = { uri ->
+                            app.backupManager.readAndValidateFromUri(uri)
+                        },
+                        onConfirmRestoreBackup = { document ->
+                            if (document.routines.any { it.reminderEnabled }) {
+                                requestNotificationPermissionIfNeeded()
+                            }
+                            app.backupManager.restoreBackup(document)
                         },
                         onCheckForUpdates = { app.appUpdateManager.checkForUpdates() },
                         onDownloadUpdate = { update ->

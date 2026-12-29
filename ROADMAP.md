@@ -1,9 +1,9 @@
 # Roadmap
 
 ## Lot 1 — Sauvegarde et restauration des données
-- [ ] Concevoir un format de sauvegarde JSON versionné couvrant les routines, étapes, sous-actions, bibliothèque d'actions (y compris les suppressions), l'historique détaillé et les préférences utilisateur (avec tests unitaires aller-retour et gestion des fichiers invalides).
-- [ ] Ajouter dans les Réglages les boutons « Exporter ma sauvegarde » et « Importer une sauvegarde » via le sélecteur de fichiers Android (compatible Google Drive et stockage local).
-- [ ] Valider le fichier avant import, afficher un aperçu clair du contenu (nombre de routines, d'actions et de sessions) avec confirmation avant remplacement atomique en base, puis replanifier les rappels actifs.
+- [x] Concevoir un format de sauvegarde JSON versionné couvrant les routines, étapes, sous-actions, bibliothèque d'actions (y compris les suppressions), l'historique détaillé et les préférences utilisateur (avec tests unitaires aller-retour et gestion des fichiers invalides).
+- [x] Ajouter dans les Réglages les boutons « Exporter ma sauvegarde » et « Importer une sauvegarde » via le sélecteur de fichiers Android (compatible Google Drive et stockage local).
+- [x] Valider le fichier avant import, afficher un aperçu clair du contenu (nombre de routines, d'actions et de sessions) avec confirmation avant remplacement atomique en base, puis replanifier les rappels actifs.
 
 ## Lot 2 — Valider une routine faite « sans le chrono »
 - [ ] Ajouter une méthode dans le dépôt de données pour enregistrer une routine complétée manuellement pour une date donnée (avec choix des étapes et sous-actions faites ou passées) et ses tests unitaires.

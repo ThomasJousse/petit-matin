@@ -19,6 +19,16 @@ interface CompletionDao {
     @Query("SELECT * FROM completion_logs ORDER BY completedAtMillis DESC")
     fun observeAllLogsWithSteps(): Flow<List<CompletionLogWithSteps>>
 
+    @Transaction
+    @Query("SELECT * FROM completion_logs ORDER BY completedAtMillis DESC")
+    suspend fun getAllLogsWithSteps(): List<CompletionLogWithSteps>
+
+    @Query("DELETE FROM completion_step_logs")
+    suspend fun deleteAllStepLogs()
+
+    @Query("DELETE FROM completion_logs")
+    suspend fun deleteAllLogs()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertLog(log: CompletionLogEntity): Long
 

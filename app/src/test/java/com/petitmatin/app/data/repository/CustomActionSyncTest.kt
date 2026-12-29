@@ -48,6 +48,9 @@ class CustomActionSyncTest {
         override suspend fun delete(action: CustomActionEntity) {
             items.removeAll { it.id == action.id }
         }
+        override suspend fun deleteAll() {
+            items.clear()
+        }
     }
 
     private class FakeRoutineDao : RoutineDao {
@@ -59,6 +62,10 @@ class CustomActionSyncTest {
         override fun observeRoutineWithActions(routineId: Long): Flow<RoutineWithActions?> = MutableStateFlow(null)
         override suspend fun getRoutineWithActions(routineId: Long): RoutineWithActions? = null
         override suspend fun getAllRoutines(): List<RoutineEntity> = emptyList()
+        override suspend fun getAllRoutinesWithActions(): List<RoutineWithActions> = emptyList()
+        override suspend fun deleteAllSubActions() {}
+        override suspend fun deleteAllActions() {}
+        override suspend fun deleteAllRoutines() {}
         override suspend fun getRoutinesWithReminders(): List<RoutineEntity> = emptyList()
         override suspend fun getRoutineCount(): Int = 0
         override suspend fun insertRoutine(routine: RoutineEntity): Long = 1L
@@ -95,6 +102,13 @@ class CustomActionSyncTest {
         override fun observeLogsForMonth(yearMonthPrefix: String): Flow<List<CompletionLogEntity>> = MutableStateFlow(emptyList())
         override fun observeAllLogs(): Flow<List<CompletionLogEntity>> = MutableStateFlow(emptyList())
         override fun observeAllLogsWithSteps(): Flow<List<CompletionLogWithSteps>> = MutableStateFlow(emptyList())
+        override suspend fun getAllLogsWithSteps(): List<CompletionLogWithSteps> = emptyList()
+        override suspend fun deleteAllStepLogs() {
+            stepLogs.clear()
+        }
+        override suspend fun deleteAllLogs() {
+            logs.clear()
+        }
         override suspend fun insertLog(log: CompletionLogEntity): Long {
             val id = if (log.id == 0L) nextLogId++ else log.id
             logs.add(log.copy(id = id))

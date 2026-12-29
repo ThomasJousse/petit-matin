@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.petitmatin.app.backup.BackupPreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -135,6 +136,30 @@ class UserPreferencesRepository(private val context: Context) {
                 current.add(newKey)
                 prefs[Keys.PRIORITY_HABITS] = current
             }
+        }
+    }
+
+    suspend fun restoreFromBackup(
+        backupPrefs: BackupPreferences,
+        ensureOnboardingDone: Boolean = true,
+    ) {
+        val chime = ChimeSound.entries.firstOrNull { it.name == backupPrefs.chimeSound }
+            ?: ChimeSound.CARILLON
+        val theme = ThemeMode.entries.firstOrNull { it.name == backupPrefs.themeMode }
+            ?: ThemeMode.SYSTEM
+        val normalizedPriorities = backupPrefs.priorityHabits
+            .map(::normalizeHabitKey)
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_DONE] = backupPrefs.onboardingDone || ensureOnboardingDone
+            prefs[Keys.AUTO_ADVANCE] = backupPrefs.autoAdvance
+            prefs[Keys.KEEP_SCREEN_ON] = backupPrefs.keepScreenOn
+            prefs[Keys.CHIME_SOUND] = chime.name
+            prefs[Keys.THEME_MODE] = theme.name
+            prefs[Keys.PRIORITY_HABITS] = normalizedPriorities
+            prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] = true
         }
     }
 
