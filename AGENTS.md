@@ -22,7 +22,7 @@ Build release signé localement (si `keystore.properties` est présent) :
 
 ## Publication & mise à jour automatique (GitHub Releases)
 La mise à jour automatique intégrée à Cocon (`AppUpdateManager`) s'appuie sur les **GitHub Releases** déclenchées par les tags `v*` (`.github/workflows/build-apk.yml`).
-Dès qu'une évolution ou correction utilisateur est terminée et vérifiée (ou quand l'utilisateur demande un « commit et push » pour publier) :
+**Systématiquement (sans demander confirmation)**, dès qu'une évolution ou correction utilisateur est terminée et vérifiée — y compris lors du **lot final qui clôture `ROADMAP.md`** (ne pas publier sur les lots intermédiaires d'une roadmap en cours, publier une seule fois au lot final qui clôture la roadmap) :
 1. Incrémenter `versionCode` (+1) et `versionName` (`X.Y.Z` : minor pour une fonctionnalité, patch pour un correctif) dans `app/build.gradle.kts`.
 2. Vérifier la compilation (`./gradlew testDebugUnitTest lintDebug assembleRelease`).
 3. Commiter, créer le tag `vX.Y.Z` et pousser la branche `main` **et** le tag (`git push origin main vX.Y.Z`) pour publier la GitHub Release automatiquement.
