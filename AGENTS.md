@@ -18,6 +18,13 @@ Build release signé localement (si `keystore.properties` est présent) :
 ./gradlew testDebugUnitTest lintDebug assembleRelease
 ```
 
+## Publication & mise à jour automatique (GitHub Releases)
+La mise à jour automatique intégrée à Cocon (`AppUpdateManager`) s'appuie sur les **GitHub Releases** déclenchées par les tags `v*` (`.github/workflows/build-apk.yml`).
+Dès qu'une évolution ou correction utilisateur est terminée et vérifiée (ou quand l'utilisateur demande un « commit et push » pour publier) :
+1. Incrémenter `versionCode` (+1) et `versionName` (`X.Y.Z` : minor pour une fonctionnalité, patch pour un correctif) dans `app/build.gradle.kts`.
+2. Vérifier la compilation (`./gradlew testDebugUnitTest lintDebug assembleRelease`).
+3. Commiter, créer le tag `vX.Y.Z` et pousser la branche `main` **et** le tag (`git push origin main vX.Y.Z`) pour publier la GitHub Release automatiquement.
+
 ## Invariants d'architecture
 1. **Découpage par couche** : `data/` (Room, DataStore, `RoutineRepository`), logique métier pure et testable sans Android dans `history/`, `timer/`, `reminder/`, `util/`, `update/`, `feedback/`, et interface Compose dans `ui/`.
 2. **Préservation des données** : toute évolution Room doit utiliser une `Migration` SQL explicite et non destructive (jamais de suppression silencieuse ni de `fallbackToDestructiveMigration`).
