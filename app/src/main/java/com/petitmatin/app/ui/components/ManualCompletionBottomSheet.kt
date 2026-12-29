@@ -1,0 +1,473 @@
+package com.petitmatin.app.ui.components
+
+import android.util.Log
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.petitmatin.app.data.local.RoutineActionWithSubActions
+import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.util.TimeFormatters
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private const val TAG = "ManualCompletionSheet"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ManualCompletionBottomSheet(
+    routines: List<RoutineWithActions>,
+    initialRoutineId: Long?,
+    date: LocalDate,
+    allowRoutineSelection: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: suspend (
+        routine: RoutineWithActions,
+        skippedActionIds: Set<Long>,
+        skippedSubActionIds: Set<Long>,
+    ) -> Unit,
+) {
+    val eligibleRoutines = remember(routines) {
+        routines.filter { it.enabledActionsWithSubActions.isNotEmpty() }
+    }
+    if (eligibleRoutines.isEmpty()) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+
+    var selectedRoutineId by remember(initialRoutineId, eligibleRoutines) {
+        val initial = eligibleRoutines.firstOrNull { it.routine.id == initialRoutineId }
+            ?: eligibleRoutines.first()
+        mutableLongStateOf(initial.routine.id)
+    }
+
+    val selectedRoutine = remember(selectedRoutineId, eligibleRoutines) {
+        eligibleRoutines.firstOrNull { it.routine.id == selectedRoutineId }
+            ?: eligibleRoutines.first()
+    }
+
+    var skippedActionIds by remember(selectedRoutine.routine.id) { mutableStateOf(emptySet<Long>()) }
+    var skippedSubActionIds by remember(selectedRoutine.routine.id) { mutableStateOf(emptySet<Long>()) }
+    var isSaving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val enabledActions = selectedRoutine.enabledActionsWithSubActions
+    val totalMainCount = enabledActions.size
+    val checkedMainActions = enabledActions.filter { it.action.id !in skippedActionIds }
+    val checkedMainCount = checkedMainActions.size
+    val checkedDurationSeconds = checkedMainActions.sumOf { it.action.durationSeconds.coerceAtLeast(0) }
+    val hasAnySkipped = skippedActionIds.isNotEmpty() || skippedSubActionIds.isNotEmpty()
+
+    val today = LocalDate.now()
+    val dateSubtitle = remember(date, today) {
+        if (date == today) {
+            "Pour aujourd'hui — décoche les étapes éventuellement passées."
+        } else {
+            val formatted = date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
+            "Pour le $formatted — décoche les étapes éventuellement passées."
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Déjà faite sans le chrono ✨",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = dateSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (allowRoutineSelection && eligibleRoutines.size > 1) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    items(eligibleRoutines, key = { it.routine.id }) { item ->
+                        val isSelected = item.routine.id == selectedRoutine.routine.id
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                if (!isSaving) {
+                                    selectedRoutineId = item.routine.id
+                                    errorMessage = null
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "${item.routine.emoji} ${item.routine.name}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = selectedRoutine.routine.emoji,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = selectedRoutine.routine.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val summary = if (checkedMainCount == 0) {
+                            "0/$totalMainCount étapes cochées"
+                        } else {
+                            "$checkedMainCount/$totalMainCount étapes • ${TimeFormatters.formatDurationShort(checkedDurationSeconds)}"
+                        }
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (hasAnySkipped) {
+                        TextButton(
+                            onClick = {
+                                if (!isSaving) {
+                                    skippedActionIds = emptySet()
+                                    skippedSubActionIds = emptySet()
+                                }
+                            },
+                        ) {
+                            Text("Tout cocher")
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 340.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(enabledActions, key = { it.action.id }) { actionWithSubs ->
+                    ManualStepSelectionCard(
+                        actionWithSubs = actionWithSubs,
+                        isMainChecked = actionWithSubs.action.id !in skippedActionIds,
+                        skippedSubActionIds = skippedSubActionIds,
+                        enabled = !isSaving,
+                        onToggleMain = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val actionId = actionWithSubs.action.id
+                            val subIds = actionWithSubs.sortedSubActions.map { it.id }.toSet()
+                            if (actionId in skippedActionIds) {
+                                skippedActionIds = skippedActionIds - actionId
+                                skippedSubActionIds = skippedSubActionIds - subIds
+                            } else {
+                                skippedActionIds = skippedActionIds + actionId
+                                skippedSubActionIds = skippedSubActionIds + subIds
+                            }
+                            errorMessage = null
+                        },
+                        onToggleSub = { subId ->
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val actionId = actionWithSubs.action.id
+                            if (subId in skippedSubActionIds || actionId in skippedActionIds) {
+                                skippedActionIds = skippedActionIds - actionId
+                                skippedSubActionIds = skippedSubActionIds - subId
+                            } else {
+                                skippedSubActionIds = skippedSubActionIds + subId
+                            }
+                            errorMessage = null
+                        },
+                    )
+                }
+            }
+
+            if (checkedMainCount == 0) {
+                Text(
+                    text = "Coche au moins une étape faite pour enregistrer cette séance.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            errorMessage?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onDismiss,
+                    enabled = !isSaving,
+                ) {
+                    Text("Annuler")
+                }
+
+                Button(
+                    onClick = {
+                        isSaving = true
+                        errorMessage = null
+                        scope.launch {
+                            try {
+                                onConfirm(selectedRoutine, skippedActionIds, skippedSubActionIds)
+                                onDismiss()
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Failed to save manual routine completion", e)
+                                isSaving = false
+                                errorMessage = "Impossible d'enregistrer la séance pour le moment. Réessaie."
+                            }
+                        }
+                    },
+                    enabled = checkedMainCount > 0 && !isSaving,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(25.dp),
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Enregistrement…")
+                    } else {
+                        val buttonText = if (checkedMainCount == totalMainCount) {
+                            "Enregistrer"
+                        } else {
+                            "Enregistrer ($checkedMainCount/$totalMainCount)"
+                        }
+                        Text(buttonText, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManualStepSelectionCard(
+    actionWithSubs: RoutineActionWithSubActions,
+    isMainChecked: Boolean,
+    skippedSubActionIds: Set<Long>,
+    enabled: Boolean,
+    onToggleMain: () -> Unit,
+    onToggleSub: (Long) -> Unit,
+) {
+    val action = actionWithSubs.action
+    val subActions = actionWithSubs.sortedSubActions
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isMainChecked) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isMainChecked) {
+                MaterialTheme.colorScheme.outlineVariant
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            },
+        ),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        enabled = enabled,
+                        role = Role.Checkbox,
+                        onClick = onToggleMain,
+                    )
+                    .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(
+                    checked = isMainChecked,
+                    onCheckedChange = null,
+                    enabled = enabled,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(text = action.emoji, style = MaterialTheme.typography.bodyLarge)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = action.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            textDecoration = if (!isMainChecked) TextDecoration.LineThrough else TextDecoration.None,
+                        ),
+                        color = if (isMainChecked) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = TimeFormatters.formatDurationShort(action.durationSeconds),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (subActions.isNotEmpty()) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 4.dp),
+                ) {
+                    subActions.forEach { sub ->
+                        val isSubChecked = isMainChecked && sub.id !in skippedSubActionIds
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(
+                                    enabled = enabled,
+                                    role = Role.Checkbox,
+                                    onClick = { onToggleSub(sub.id) },
+                                )
+                                .padding(start = 24.dp, end = 14.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "↳",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Checkbox(
+                                checked = isSubChecked,
+                                onCheckedChange = null,
+                                enabled = enabled,
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(text = sub.emoji, style = MaterialTheme.typography.bodyMedium)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = sub.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    textDecoration = if (!isSubChecked) TextDecoration.LineThrough else TextDecoration.None,
+                                ),
+                                color = if (isSubChecked) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -59,6 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.CompletionLogWithSteps
 import com.petitmatin.app.data.local.CompletionStepLogEntity
+import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.ui.components.ManualCompletionBottomSheet
 import com.petitmatin.app.util.TimeFormatters
 import java.time.Instant
 import java.time.LocalDate
@@ -70,13 +73,25 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     allLogs: List<CompletionLogWithSteps>,
+    routines: List<RoutineWithActions>,
     onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
     onDeleteLog: (Long) -> Unit,
+    onRecordManualCompletion: suspend (
+        routine: RoutineWithActions,
+        date: LocalDate,
+        skippedActionIds: Set<Long>,
+        skippedSubActionIds: Set<Long>,
+    ) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var pendingDeleteLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
+    var showManualSheet by remember { mutableStateOf(false) }
+
+    val eligibleRoutines = remember(routines) {
+        routines.filter { it.enabledActionsWithSubActions.isNotEmpty() }
+    }
 
     val logsByDate = remember(allLogs) {
         allLogs.groupBy { it.log.completedDate }
@@ -138,15 +153,40 @@ fun HistoryScreen(
 
         // Selected day header
         item {
+            val today = LocalDate.now()
             val formattedDay = remember(selectedDate) {
                 selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
                     .replaceFirstChar { it.titlecase(Locale.FRANCE) }
             }
-            Text(
-                text = formattedDay,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = formattedDay,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.weight(1f),
+                )
+                if (!selectedDate.isAfter(today) && eligibleRoutines.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showManualSheet = true },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Déjà faite",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
         }
 
         if (selectedDayLogs.isEmpty()) {
@@ -206,6 +246,29 @@ fun HistoryScreen(
                 TextButton(onClick = { pendingDeleteLog = null }) {
                     Text("Annuler")
                 }
+            },
+        )
+    }
+
+    if (showManualSheet && eligibleRoutines.isNotEmpty()) {
+        val loggedRoutineIdsForSelectedDay = remember(selectedDayLogs) {
+            selectedDayLogs.map { it.log.routineId }.toSet()
+        }
+        val initialRoutineId = remember(eligibleRoutines, loggedRoutineIdsForSelectedDay) {
+            val unlogged = eligibleRoutines.filter { it.routine.id !in loggedRoutineIdsForSelectedDay }
+            unlogged.firstOrNull { it.routine.isDefault }?.routine?.id
+                ?: unlogged.firstOrNull()?.routine?.id
+                ?: eligibleRoutines.firstOrNull { it.routine.isDefault }?.routine?.id
+                ?: eligibleRoutines.first().routine.id
+        }
+        ManualCompletionBottomSheet(
+            routines = eligibleRoutines,
+            initialRoutineId = initialRoutineId,
+            date = selectedDate,
+            allowRoutineSelection = true,
+            onDismiss = { showManualSheet = false },
+            onConfirm = { routine, skippedActions, skippedSubs ->
+                onRecordManualCompletion(routine, selectedDate, skippedActions, skippedSubs)
             },
         )
     }

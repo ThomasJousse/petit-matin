@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 data class DatabaseBackupSnapshot(
@@ -619,7 +621,7 @@ class RoutineRepository(
         stepOutcomes: List<StepOutcome> = emptyList(),
         date: LocalDate = LocalDate.now(),
         completedAtMillis: Long = System.currentTimeMillis(),
-    ) {
+    ): Long {
         val log = CompletionLogEntity(
             routineId = routineId,
             routineName = routineName,
@@ -643,7 +645,101 @@ class RoutineRepository(
                 parentActionTitle = outcome.parentActionTitle,
             )
         }
-        completionDao.insertLogWithSteps(log, stepEntities)
+        return completionDao.insertLogWithSteps(log, stepEntities)
+    }
+
+    /**
+     * Records a routine completed manually ("without the timer") for [date], allowing the user
+     * to mark specific main steps or sub-actions as skipped.
+     *
+     * Returns the inserted log ID, or null if [date] is in the future or the routine has no enabled steps.
+     */
+    suspend fun recordManualCompletion(
+        routineWithActions: RoutineWithActions,
+        date: LocalDate = LocalDate.now(),
+        skippedActionIds: Set<Long> = emptySet(),
+        skippedSubActionIds: Set<Long> = emptySet(),
+        today: LocalDate = LocalDate.now(),
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Long? {
+        if (date.isAfter(today)) return null
+
+        val enabledActions = routineWithActions.enabledActionsWithSubActions
+        if (enabledActions.isEmpty()) return null
+
+        val outcomes = mutableListOf<StepOutcome>()
+        var completedMainCount = 0
+        var totalDurationSeconds = 0
+
+        for (actionWithSubs in enabledActions) {
+            val action = actionWithSubs.action
+            val plannedSeconds = action.durationSeconds.coerceAtLeast(0)
+            val actionSkipped = action.id in skippedActionIds
+            if (!actionSkipped) {
+                completedMainCount += 1
+                totalDurationSeconds += plannedSeconds
+            }
+
+            outcomes.add(
+                StepOutcome(
+                    actionTitle = action.title,
+                    actionEmoji = action.emoji,
+                    plannedDurationSeconds = plannedSeconds,
+                    actualDurationSeconds = if (actionSkipped) 0 else plannedSeconds,
+                    wasSkipped = actionSkipped,
+                    isSubAction = false,
+                    parentActionTitle = "",
+                ),
+            )
+
+            for (sub in actionWithSubs.sortedSubActions) {
+                val subSkipped = actionSkipped || (sub.id in skippedSubActionIds)
+                outcomes.add(
+                    StepOutcome(
+                        actionTitle = sub.title,
+                        actionEmoji = sub.emoji,
+                        plannedDurationSeconds = 0,
+                        actualDurationSeconds = 0,
+                        wasSkipped = subSkipped,
+                        isSubAction = true,
+                        parentActionTitle = action.title,
+                    ),
+                )
+            }
+        }
+
+        val routine = routineWithActions.routine
+        val completedAtMillis = if (date == today) {
+            nowMillis
+        } else {
+            val fallbackTime = if (routine.reminderEnabled) {
+                LocalTime.of(
+                    routine.reminderHour.coerceIn(0, 23),
+                    routine.reminderMinute.coerceIn(0, 59),
+                )
+            } else {
+                when (routine.routineMoment) {
+                    RoutineMoment.MORNING -> LocalTime.of(8, 30)
+                    RoutineMoment.DAY -> LocalTime.of(13, 0)
+                    RoutineMoment.EVENING -> LocalTime.of(21, 0)
+                    RoutineMoment.ANYTIME -> LocalTime.of(12, 0)
+                }
+            }
+            date.atTime(fallbackTime).atZone(zoneId).toInstant().toEpochMilli()
+        }
+
+        return recordCompletion(
+            routineId = routine.id,
+            routineName = routine.name,
+            routineEmoji = routine.emoji,
+            totalDurationSeconds = totalDurationSeconds,
+            completedStepsCount = completedMainCount,
+            totalStepsCount = enabledActions.size,
+            stepOutcomes = outcomes,
+            date = date,
+            completedAtMillis = completedAtMillis,
+        )
     }
 
     suspend fun toggleHistoryStepSkipped(step: CompletionStepLogEntity) {

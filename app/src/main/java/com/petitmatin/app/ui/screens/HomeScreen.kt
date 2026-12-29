@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -63,18 +65,21 @@ import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.EmojiPickerField
+import com.petitmatin.app.ui.components.ManualCompletionBottomSheet
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
 
 @Composable
 fun HomeScreen(
     routines: List<RoutineWithActions>,
+    completedTodayRoutineIds: Set<Long>,
     activeTimer: TimerSessionState,
     updateState: UpdateState,
     updateBannerDismissed: Boolean,
@@ -83,6 +88,11 @@ fun HomeScreen(
     onRetryUpdate: () -> Unit,
     onDismissUpdateBanner: () -> Unit,
     onStartRoutine: (RoutineWithActions) -> Unit,
+    onRecordManualCompletion: suspend (
+        routine: RoutineWithActions,
+        skippedActionIds: Set<Long>,
+        skippedSubActionIds: Set<Long>,
+    ) -> Unit,
     onResumeActiveRoutine: () -> Unit,
     onEditRoutine: (Long) -> Unit,
     onCreateRoutine: (name: String, emoji: String, moment: RoutineMoment) -> Unit,
@@ -97,6 +107,7 @@ fun HomeScreen(
     }
 
     var showCreateDialog by remember { mutableStateOf(false) }
+    var manualCompletionTarget by remember { mutableStateOf<RoutineWithActions?>(null) }
 
     val currentHour = remember(nowMillis) { LocalTime.now().hour }
     val isAfterSunset = remember(nowMillis) { SunTimesCalculator.isMoonTime(ZonedDateTime.now()) }
@@ -341,7 +352,9 @@ fun HomeScreen(
                     routineWithActions = featuredRoutine,
                     badgeLabel = badgeLabel,
                     nowMillis = nowMillis,
+                    isCompletedToday = featuredRoutine.routine.id in completedTodayRoutineIds,
                     onStart = { onStartRoutine(featuredRoutine) },
+                    onMarkAlreadyDone = { manualCompletionTarget = featuredRoutine },
                     onEdit = { onEditRoutine(featuredRoutine.routine.id) },
                 )
             }
@@ -440,7 +453,9 @@ fun HomeScreen(
                 CompactRoutineCard(
                     routineWithActions = item,
                     nowMillis = nowMillis,
+                    isCompletedToday = item.routine.id in completedTodayRoutineIds,
                     onStart = { onStartRoutine(item) },
+                    onMarkAlreadyDone = { manualCompletionTarget = item },
                     onEdit = { onEditRoutine(item.routine.id) },
                 )
             }
@@ -458,14 +473,30 @@ fun HomeScreen(
             },
         )
     }
+
+    manualCompletionTarget?.let { target ->
+        ManualCompletionBottomSheet(
+            routines = listOf(target),
+            initialRoutineId = target.routine.id,
+            date = LocalDate.now(),
+            allowRoutineSelection = false,
+            onDismiss = { manualCompletionTarget = null },
+            onConfirm = { routine, skippedActions, skippedSubs ->
+                onRecordManualCompletion(routine, skippedActions, skippedSubs)
+            },
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeaturedRoutineHeroCard(
     routineWithActions: RoutineWithActions,
     badgeLabel: String,
     nowMillis: Long,
+    isCompletedToday: Boolean,
     onStart: () -> Unit,
+    onMarkAlreadyDone: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val routine = routineWithActions.routine
@@ -527,9 +558,9 @@ private fun FeaturedRoutineHeroCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 InfoChip(
                     icon = { Icon(Icons.Rounded.Schedule, null, Modifier.size(15.dp)) },
@@ -542,6 +573,13 @@ private fun FeaturedRoutineHeroCard(
                 if (enabledActions.isNotEmpty()) {
                     InfoChip(
                         text = "Fin estimée $estimatedEnd",
+                        highlighted = true,
+                    )
+                }
+                if (isCompletedToday) {
+                    InfoChip(
+                        icon = { Icon(Icons.Rounded.Check, null, Modifier.size(14.dp)) },
+                        text = "Faite aujourd'hui",
                         highlighted = true,
                     )
                 }
@@ -619,6 +657,24 @@ private fun FeaturedRoutineHeroCard(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TextButton(onClick = onMarkAlreadyDone) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Déjà faite",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
             } else {
                 OutlinedButton(
                     onClick = onEdit,
@@ -640,7 +696,9 @@ private fun FeaturedRoutineHeroCard(
 private fun CompactRoutineCard(
     routineWithActions: RoutineWithActions,
     nowMillis: Long,
+    isCompletedToday: Boolean,
     onStart: () -> Unit,
+    onMarkAlreadyDone: () -> Unit,
     onEdit: () -> Unit,
 ) {
     val routine = routineWithActions.routine
@@ -656,71 +714,125 @@ private fun CompactRoutineCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 14.dp,
+                    bottom = if (enabledCount > 0) 6.dp else 14.dp,
+                ),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = routine.emoji, style = MaterialTheme.typography.titleLarge)
-            }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(text = routine.emoji, style = MaterialTheme.typography.titleLarge)
+                }
 
-            Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = routine.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (moment != RoutineMoment.ANYTIME) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
-                        ) {
-                            Text(
-                                text = moment.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = routine.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (moment != RoutineMoment.ANYTIME) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                            ) {
+                                Text(
+                                    text = moment.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    val subtitle = if (enabledCount == 0) {
+                        "Aucune action — touche pour éditer"
+                    } else {
+                        "$enabledCount étapes • ${TimeFormatters.formatDurationShort(totalSeconds)} • Fin ${TimeFormatters.formatEstimatedEndTime(nowMillis, totalSeconds)}"
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                val subtitle = if (enabledCount == 0) {
-                    "Aucune action — touche pour éditer"
-                } else {
-                    "$enabledCount étapes • ${TimeFormatters.formatDurationShort(totalSeconds)} • Fin ${TimeFormatters.formatEstimatedEndTime(nowMillis, totalSeconds)}"
+
+                if (enabledCount > 0) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    FilledTonalIconButton(onClick = onStart) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Lancer ${routine.name}",
+                        )
+                    }
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
 
             if (enabledCount > 0) {
-                Spacer(modifier = Modifier.width(8.dp))
-                FilledTonalIconButton(onClick = onStart) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Lancer ${routine.name}",
-                    )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    if (isCompletedToday) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.secondary,
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Faite aujourd'hui",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(1.dp))
+                    }
+
+                    TextButton(
+                        onClick = onMarkAlreadyDone,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircleOutline,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Déjà faite",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         }

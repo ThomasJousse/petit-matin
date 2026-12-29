@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,6 +64,9 @@ import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.SunTimesCalculator
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private object Routes {
     const val HOME = "home"
@@ -217,16 +222,28 @@ fun PetitMatinApp(
         }
 
         val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.HISTORY, Routes.HABITS, Routes.SETTINGS)
+        val snackbarHostState = remember { SnackbarHostState() }
         var isMoonTime by remember { mutableStateOf(SunTimesCalculator.isMoonTime()) }
+        var todayDate by remember { mutableStateOf(LocalDate.now()) }
         LaunchedEffect(Unit) {
             while (true) {
                 delay(60_000L)
                 isMoonTime = SunTimesCalculator.isMoonTime()
+                todayDate = LocalDate.now()
             }
+        }
+
+        val todayKey = remember(todayDate) { todayDate.format(DateTimeFormatter.ISO_LOCAL_DATE) }
+        val completedTodayRoutineIds = remember(allLogs, todayKey) {
+            allLogs
+                .filter { it.log.completedDate == todayKey }
+                .map { it.log.routineId }
+                .toSet()
         }
 
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 if (showBottomBar) {
                     NavigationBar(
@@ -304,6 +321,7 @@ fun PetitMatinApp(
                 composable(Routes.HOME) {
                     HomeScreen(
                         routines = routines,
+                        completedTodayRoutineIds = completedTodayRoutineIds,
                         activeTimer = timerState,
                         updateState = updateState,
                         updateBannerDismissed = updateBannerDismissed,
@@ -321,6 +339,21 @@ fun PetitMatinApp(
                             app.timerController.startRoutine(routineWithActions)
                             navController.navigate(Routes.PLAYER) {
                                 launchSingleTop = true
+                            }
+                        },
+                        onRecordManualCompletion = { routine, skippedActionIds, skippedSubActionIds ->
+                            val savedId = app.routineRepository.recordManualCompletion(
+                                routineWithActions = routine,
+                                date = LocalDate.now(),
+                                skippedActionIds = skippedActionIds,
+                                skippedSubActionIds = skippedSubActionIds,
+                            )
+                            if (savedId != null) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "${routine.routine.emoji} ${routine.routine.name} enregistrée pour aujourd'hui ✨",
+                                    )
+                                }
                             }
                         },
                         onResumeActiveRoutine = {
@@ -343,11 +376,32 @@ fun PetitMatinApp(
                 composable(Routes.HISTORY) {
                     HistoryScreen(
                         allLogs = allLogs,
+                        routines = routines,
                         onToggleStepSkipped = { step ->
                             scope.launch { app.routineRepository.toggleHistoryStepSkipped(step) }
                         },
                         onDeleteLog = { logId ->
                             scope.launch { app.routineRepository.deleteCompletionLog(logId) }
+                        },
+                        onRecordManualCompletion = { routine, date, skippedActionIds, skippedSubActionIds ->
+                            val savedId = app.routineRepository.recordManualCompletion(
+                                routineWithActions = routine,
+                                date = date,
+                                skippedActionIds = skippedActionIds,
+                                skippedSubActionIds = skippedSubActionIds,
+                            )
+                            if (savedId != null) {
+                                val dateLabel = if (date == LocalDate.now()) {
+                                    "pour aujourd'hui"
+                                } else {
+                                    "pour le ${date.format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE))}"
+                                }
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "${routine.routine.emoji} ${routine.routine.name} enregistrée $dateLabel ✨",
+                                    )
+                                }
+                            }
                         },
                     )
                 }

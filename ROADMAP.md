@@ -6,9 +6,9 @@
 - [x] Valider le fichier avant import, afficher un aperçu clair du contenu (nombre de routines, d'actions et de sessions) avec confirmation avant remplacement atomique en base, puis replanifier les rappels actifs.
 
 ## Lot 2 — Valider une routine faite « sans le chrono »
-- [ ] Ajouter une méthode dans le dépôt de données pour enregistrer une routine complétée manuellement pour une date donnée (avec choix des étapes et sous-actions faites ou passées) et ses tests unitaires.
-- [ ] Ajouter une action discrète « Déjà faite » sur les cartes de routines de l'Accueil (pour aujourd'hui) et dans l'Historique (pour le jour sélectionné dans le calendrier).
-- [ ] Proposer une feuille de confirmation simple permettant de décocher les étapes éventuellement sautées avant d'enregistrer et de mettre à jour instantanément l'historique et les courbes d'habitudes.
+- [x] Ajouter une méthode dans le dépôt de données pour enregistrer une routine complétée manuellement pour une date donnée (avec choix des étapes et sous-actions faites ou passées) et ses tests unitaires.
+- [x] Ajouter une action discrète « Déjà faite » sur les cartes de routines de l'Accueil (pour aujourd'hui) et dans l'Historique (pour le jour sélectionné dans le calendrier).
+- [x] Proposer une feuille de confirmation simple permettant de décocher les étapes éventuellement sautées avant d'enregistrer et de mettre à jour instantanément l'historique et les courbes d'habitudes.
 
 ## Lot 3 — Mini check-in d'humeur et petite note après la routine
 - [ ] Ajouter les champs optionnels d'humeur (`mood`) et de note (`note`) sur les sessions complétées avec une migration Room explicite v6 → v7 non destructive et mettre à jour le format de sauvegarde/restauration JSON + tests unitaires.
