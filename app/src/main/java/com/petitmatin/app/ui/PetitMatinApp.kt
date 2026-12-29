@@ -314,7 +314,14 @@ fun PetitMatinApp(
                 }
 
                 composable(Routes.HABITS) {
-                    HabitsScreen(allLogs = allLogs)
+                    HabitsScreen(
+                        allLogs = allLogs,
+                        routines = routines,
+                        priorityHabits = prefs.priorityHabits,
+                        onTogglePriorityHabit = { title ->
+                            scope.launch { app.preferencesRepository.togglePriorityHabit(title) }
+                        },
+                    )
                 }
 
                 composable(Routes.SETTINGS) {
@@ -374,6 +381,7 @@ fun PetitMatinApp(
                                     newNote = note,
                                     newCategory = category,
                                 )
+                                app.preferencesRepository.renamePriorityHabit(original.title, title)
                             }
                         },
                         onDeleteAction = { item ->
@@ -448,6 +456,7 @@ fun PetitMatinApp(
                                     newNote = note,
                                     newCategory = category,
                                 )
+                                app.preferencesRepository.renamePriorityHabit(original.title, title)
                             }
                         },
                         onDeleteCustomActionFromCatalog = { action ->

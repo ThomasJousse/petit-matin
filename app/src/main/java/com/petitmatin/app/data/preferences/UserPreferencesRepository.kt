@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -33,6 +34,8 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val lastUpdateCheckMillis: Long = 0L,
     val customActionsBackfilled: Boolean = false,
+    /** Normalized (trimmed, lowercase) titles of habits pinned as priorities in the Habits dashboard. */
+    val priorityHabits: Set<String> = emptySet(),
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -44,6 +47,7 @@ class UserPreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val CUSTOM_ACTIONS_BACKFILLED = booleanPreferencesKey("custom_actions_backfilled")
+        val PRIORITY_HABITS = stringSetPreferencesKey("priority_habits")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -59,6 +63,11 @@ class UserPreferencesRepository(private val context: Context) {
             } ?: ThemeMode.SYSTEM,
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             customActionsBackfilled = prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] ?: false,
+            priorityHabits = prefs[Keys.PRIORITY_HABITS]
+                ?.map(::normalizeHabitKey)
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: emptySet(),
         )
     }
 
@@ -88,5 +97,41 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setCustomActionsBackfilled(done: Boolean) {
         context.dataStore.edit { it[Keys.CUSTOM_ACTIONS_BACKFILLED] = done }
+    }
+
+    suspend fun togglePriorityHabit(title: String) {
+        val key = normalizeHabitKey(title)
+        if (key.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PRIORITY_HABITS]
+                ?.map(::normalizeHabitKey)
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            if (key in current) current.remove(key) else current.add(key)
+            prefs[Keys.PRIORITY_HABITS] = current
+        }
+    }
+
+    suspend fun renamePriorityHabit(oldTitle: String, newTitle: String) {
+        val oldKey = normalizeHabitKey(oldTitle)
+        val newKey = normalizeHabitKey(newTitle)
+        if (oldKey.isEmpty() || newKey.isEmpty() || oldKey == newKey) return
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PRIORITY_HABITS]
+                ?.map(::normalizeHabitKey)
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableSet()
+                ?: return@edit
+            if (oldKey in current) {
+                current.remove(oldKey)
+                current.add(newKey)
+                prefs[Keys.PRIORITY_HABITS] = current
+            }
+        }
+    }
+
+    companion object {
+        fun normalizeHabitKey(title: String): String = title.trim().lowercase()
     }
 }

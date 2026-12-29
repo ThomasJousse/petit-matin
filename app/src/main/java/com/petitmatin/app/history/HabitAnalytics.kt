@@ -1,6 +1,7 @@
 package com.petitmatin.app.history
 
 import com.petitmatin.app.data.local.CompletionLogWithSteps
+import java.text.Collator
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -52,6 +53,12 @@ data class ChartSeriesData(
         get() = bars.maxOfOrNull { it.completedCount + it.skippedCount }?.coerceAtLeast(1) ?: 1
 }
 
+data class HabitCandidate(
+    val title: String,
+    val emoji: String,
+    val plannedSeconds: Int = 0,
+)
+
 data class ActionHabitInsight(
     val title: String,
     val emoji: String,
@@ -80,6 +87,97 @@ object HabitAnalyticsCalculator {
      */
     private const val DAILY_ALPHA = 0.052
     private const val MAX_LOOKBACK_DAYS = 180L
+
+    fun normalizeTitle(title: String): String = title.trim().lowercase()
+
+    fun collectSelectableHabits(
+        insights: List<ActionHabitInsight>,
+        routineCandidates: List<HabitCandidate>,
+    ): List<HabitCandidate> {
+        val byKey = LinkedHashMap<String, HabitCandidate>()
+        insights.forEach { insight ->
+            val key = normalizeTitle(insight.title)
+            if (key.isNotEmpty() && key !in byKey) {
+                byKey[key] = HabitCandidate(
+                    title = insight.title.trim(),
+                    emoji = insight.emoji.ifEmpty { "✨" },
+                    plannedSeconds = insight.averageActualSeconds,
+                )
+            }
+        }
+        routineCandidates.forEach { candidate ->
+            val key = normalizeTitle(candidate.title)
+            if (key.isNotEmpty() && key !in byKey) {
+                byKey[key] = HabitCandidate(
+                    title = candidate.title.trim(),
+                    emoji = candidate.emoji.ifEmpty { "✨" },
+                    plannedSeconds = candidate.plannedSeconds,
+                )
+            }
+        }
+        val frenchCollator = Collator.getInstance(Locale.FRANCE).apply {
+            strength = Collator.PRIMARY
+        }
+        return byKey.values.sortedWith(Comparator { a, b -> frenchCollator.compare(a.title, b.title) })
+    }
+
+    fun buildDisplayedInsights(
+        insights: List<ActionHabitInsight>,
+        priorityTitles: Set<String>,
+        routineCandidates: List<HabitCandidate> = emptyList(),
+        onlyPriorities: Boolean = false,
+        onlySkipped: Boolean = false,
+    ): List<ActionHabitInsight> {
+        val normalizedPriorities = priorityTitles
+            .map(::normalizeTitle)
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        val byKey = LinkedHashMap<String, ActionHabitInsight>()
+        insights.forEach { insight ->
+            val key = normalizeTitle(insight.title)
+            if (key.isNotEmpty()) {
+                byKey[key] = insight
+            }
+        }
+
+        // Include pinned habits coming from routines even before their first recorded completion
+        if (normalizedPriorities.isNotEmpty()) {
+            routineCandidates.forEach { candidate ->
+                val key = normalizeTitle(candidate.title)
+                if (key in normalizedPriorities && key !in byKey) {
+                    byKey[key] = ActionHabitInsight(
+                        title = candidate.title.trim(),
+                        emoji = candidate.emoji.ifEmpty { "✨" },
+                        strengthPercent = 0,
+                        stage = HabitStage.SEED,
+                        totalCount = 0,
+                        completedCount = 0,
+                        skippedCount = 0,
+                        averageActualSeconds = candidate.plannedSeconds,
+                        activeDaysCount = 0,
+                    )
+                }
+            }
+        }
+
+        val frenchCollator = Collator.getInstance(Locale.FRANCE).apply {
+            strength = Collator.PRIMARY
+        }
+        return byKey.values
+            .filter { insight ->
+                val isPriority = normalizeTitle(insight.title) in normalizedPriorities
+                val matchesTab = if (onlyPriorities) isPriority else true
+                val matchesSkipped = if (onlySkipped) insight.skippedCount > 0 else true
+                matchesTab && matchesSkipped
+            }
+            .sortedWith(
+                compareByDescending<ActionHabitInsight> { normalizeTitle(it.title) in normalizedPriorities }
+                    .thenByDescending { it.strengthPercent }
+                    .thenByDescending { it.completedCount }
+                    .thenComparator { a, b -> frenchCollator.compare(a.title, b.title) },
+            )
+    }
 
     fun computeHabitStrengthPercent(
         completedDates: Set<LocalDate>,
@@ -171,8 +269,13 @@ object HabitAnalyticsCalculator {
         periodOffset: Int = 0,
         actionTitleFilter: String? = null,
         today: LocalDate = LocalDate.now(),
+        allowedActionTitles: Set<String>? = null,
     ): ChartSeriesData {
-        val normalizedFilter = actionTitleFilter?.trim()?.lowercase()
+        val normalizedFilter = actionTitleFilter?.let(::normalizeTitle)?.takeIf { it.isNotEmpty() }
+        val normalizedAllowed = allowedActionTitles
+            ?.map(::normalizeTitle)
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
 
         // Pair each step (or log if legacy without steps) with its date and whether it was completed or skipped
         data class EventPoint(val date: LocalDate, val completed: Boolean)
@@ -183,8 +286,16 @@ object HabitAnalyticsCalculator {
             val steps = lws.sortedSteps
             if (normalizedFilter != null) {
                 steps
-                    .filter { it.actionTitle.trim().lowercase() == normalizedFilter }
+                    .filter { normalizeTitle(it.actionTitle) == normalizedFilter }
                     .map { EventPoint(date, !it.wasSkipped) }
+            } else if (normalizedAllowed != null) {
+                if (normalizedAllowed.isEmpty()) {
+                    emptyList()
+                } else {
+                    steps
+                        .filter { normalizeTitle(it.actionTitle) in normalizedAllowed }
+                        .map { EventPoint(date, !it.wasSkipped) }
+                }
             } else if (steps.isNotEmpty()) {
                 steps.map { EventPoint(date, !it.wasSkipped) }
             } else {
