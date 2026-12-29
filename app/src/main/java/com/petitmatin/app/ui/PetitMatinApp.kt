@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -43,6 +47,7 @@ import androidx.navigation.navArgument
 import com.petitmatin.app.PetitMatinApplication
 import com.petitmatin.app.data.preferences.UserPreferences
 import com.petitmatin.app.timer.StepStatus
+import com.petitmatin.app.ui.components.UpdatePromptDialog
 import com.petitmatin.app.ui.screens.ActionLibraryScreen
 import com.petitmatin.app.ui.screens.HabitsScreen
 import com.petitmatin.app.ui.screens.HistoryScreen
@@ -52,6 +57,7 @@ import com.petitmatin.app.ui.screens.RoutineEditorScreen
 import com.petitmatin.app.ui.screens.RoutinePlayerScreen
 import com.petitmatin.app.ui.screens.SettingsScreen
 import com.petitmatin.app.ui.theme.PetitMatinTheme
+import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.SunTimesCalculator
 import kotlinx.coroutines.delay
@@ -139,13 +145,45 @@ fun PetitMatinApp(
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
+        val lifecycleOwner = LocalLifecycleOwner.current
+
+        var showUpdateDialog by remember { mutableStateOf(false) }
+        var promptedTagInSession by remember { mutableStateOf<String?>(null) }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    app.appUpdateManager.onAppResumed()
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
 
         LaunchedEffect(Unit) {
-            app.appUpdateManager.checkQuietlyIfDue()
             app.routineRepository.ensureBuiltInLibrarySeeded()
             if (!prefs.customActionsBackfilled) {
                 app.routineRepository.backfillExistingCustomActionsIfNeeded()
                 app.preferencesRepository.setCustomActionsBackfilled(true)
+            }
+        }
+
+        LaunchedEffect(updateState, prefs.lastPromptedUpdateTag, timerState.isActive, currentRoute) {
+            val isRoutineBusy = timerState.isActive || currentRoute == Routes.PLAYER
+            if (
+                UpdatePromptPolicy.shouldShowAutoPrompt(
+                    state = updateState,
+                    lastPromptedTag = prefs.lastPromptedUpdateTag,
+                    isRoutineActive = isRoutineBusy,
+                )
+            ) {
+                val tag = (updateState as UpdateState.Available).update.tagName
+                if (promptedTagInSession != tag) {
+                    promptedTagInSession = tag
+                    showUpdateDialog = true
+                }
             }
         }
 
@@ -210,8 +248,7 @@ fun PetitMatinApp(
                             },
                             label = { Text("Routines") },
                         )
-                        val hasUpdateNotice = updateState is UpdateState.Available ||
-                            updateState is UpdateState.ReadyToInstall
+                        val hasUpdateNotice = UpdatePromptPolicy.shouldPrioritizeInSettings(updateState)
                         NavigationBarItem(
                             selected = currentRoute == Routes.HISTORY,
                             onClick = {
@@ -270,12 +307,14 @@ fun PetitMatinApp(
                         activeTimer = timerState,
                         updateState = updateState,
                         updateBannerDismissed = updateBannerDismissed,
-                        onOpenUpdateSettings = {
-                            navController.navigate(Routes.SETTINGS) {
-                                popUpTo(Routes.HOME) { inclusive = false }
-                                launchSingleTop = true
+                        onStartUpdate = { update ->
+                            scope.launch {
+                                app.preferencesRepository.setLastPromptedUpdateTag(update.tagName)
                             }
+                            app.appUpdateManager.downloadAndInstall(update)
                         },
+                        onInstallReadyUpdate = { app.appUpdateManager.retryInstallIfReady() },
+                        onRetryUpdate = { app.appUpdateManager.retryFailedDownloadOrCheck() },
                         onDismissUpdateBanner = { app.appUpdateManager.dismissHomeBanner() },
                         onStartRoutine = { routineWithActions ->
                             requestNotificationPermissionIfNeeded()
@@ -348,8 +387,14 @@ fun PetitMatinApp(
                             scope.launch { app.preferencesRepository.setThemeMode(mode) }
                         },
                         onCheckForUpdates = { app.appUpdateManager.checkForUpdates() },
-                        onDownloadUpdate = { update -> app.appUpdateManager.downloadAndInstall(update) },
+                        onDownloadUpdate = { update ->
+                            scope.launch {
+                                app.preferencesRepository.setLastPromptedUpdateTag(update.tagName)
+                            }
+                            app.appUpdateManager.downloadAndInstall(update)
+                        },
                         onInstallReadyUpdate = { app.appUpdateManager.retryInstallIfReady() },
+                        onRetryUpdate = { app.appUpdateManager.retryFailedDownloadOrCheck() },
                         onSubmitFeedback = { category, message ->
                             app.feedbackClient.sendFeedback(category, message)
                         },
@@ -503,6 +548,34 @@ fun PetitMatinApp(
                     )
                 }
             }
+        }
+
+        if (showUpdateDialog) {
+            UpdatePromptDialog(
+                updateState = updateState,
+                onStartDownload = { update ->
+                    scope.launch {
+                        app.preferencesRepository.setLastPromptedUpdateTag(update.tagName)
+                    }
+                    app.appUpdateManager.downloadAndInstall(update)
+                },
+                onInstallReady = { app.appUpdateManager.retryInstallIfReady() },
+                onRetry = { app.appUpdateManager.retryFailedDownloadOrCheck() },
+                onDismiss = {
+                    val tagToRemember = when (val s = updateState) {
+                        is UpdateState.Available -> s.update.tagName
+                        is UpdateState.ReadyToInstall -> s.update.tagName
+                        is UpdateState.Error -> s.failedUpdate?.tagName
+                        else -> null
+                    }
+                    if (!tagToRemember.isNullOrBlank()) {
+                        scope.launch {
+                            app.preferencesRepository.setLastPromptedUpdateTag(tagToRemember)
+                        }
+                    }
+                    showUpdateDialog = false
+                },
+            )
         }
     }
 }

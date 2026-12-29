@@ -55,6 +55,7 @@ import com.petitmatin.app.feedback.FeedbackCategory
 import com.petitmatin.app.feedback.FeedbackSubmitResult
 import com.petitmatin.app.ui.components.FeedbackBottomSheet
 import com.petitmatin.app.update.AvailableUpdate
+import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
 import kotlin.math.roundToInt
 
@@ -72,10 +73,12 @@ fun SettingsScreen(
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (AvailableUpdate) -> Unit,
     onInstallReadyUpdate: () -> Unit,
+    onRetryUpdate: () -> Unit,
     onSubmitFeedback: suspend (FeedbackCategory, String) -> FeedbackSubmitResult,
     modifier: Modifier = Modifier,
 ) {
     var showFeedbackSheet by remember { mutableStateOf(false) }
+    val prioritizeUpdates = UpdatePromptPolicy.shouldPrioritizeInSettings(updateState)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -88,6 +91,19 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
             )
+        }
+
+        if (prioritizeUpdates) {
+            item(key = "updates_top") {
+                UpdateSettingsCard(
+                    updateState = updateState,
+                    highlighted = true,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onInstallReadyUpdate = onInstallReadyUpdate,
+                    onRetryUpdate = onRetryUpdate,
+                )
+            }
         }
 
         // Action library section
@@ -212,150 +228,17 @@ fun SettingsScreen(
             }
         }
 
-        // In-app updates section
-        item {
-            SettingsCard(title = "Mises à jour") {
-                Text(
-                    text = "Version installée : v${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // In-app updates section (placed at bottom when already up to date)
+        if (!prioritizeUpdates) {
+            item(key = "updates_bottom") {
+                UpdateSettingsCard(
+                    updateState = updateState,
+                    highlighted = false,
+                    onCheckForUpdates = onCheckForUpdates,
+                    onDownloadUpdate = onDownloadUpdate,
+                    onInstallReadyUpdate = onInstallReadyUpdate,
+                    onRetryUpdate = onRetryUpdate,
                 )
-
-                when (updateState) {
-                    UpdateState.Idle -> {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedButton(
-                            onClick = onCheckForUpdates,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Rechercher une mise à jour")
-                        }
-                    }
-
-                    UpdateState.Checking -> {
-                        Row(
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "Vérification en cours…",
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-
-                    UpdateState.UpToDate -> {
-                        Text(
-                            text = "Tu as déjà la dernière version ✨",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
-                        OutlinedButton(
-                            onClick = onCheckForUpdates,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Vérifier à nouveau")
-                        }
-                    }
-
-                    is UpdateState.Available -> {
-                        Text(
-                            text = "Nouvelle version disponible : v${updateState.update.versionName} ✨",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        if (updateState.update.releaseNotes.isNotBlank()) {
-                            Text(
-                                text = updateState.update.releaseNotes,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Button(
-                            onClick = { onDownloadUpdate(updateState.update) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Télécharger et installer")
-                        }
-                    }
-
-                    is UpdateState.Downloading -> {
-                        val pct = updateState.progress?.let { "${(it * 100).roundToInt()} %" } ?: ""
-                        Text(
-                            text = "Téléchargement de v${updateState.update.versionName}… $pct",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        if (updateState.progress != null) {
-                            LinearProgressIndicator(
-                                progress = { updateState.progress },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp),
-                                strokeCap = StrokeCap.Round,
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp),
-                                strokeCap = StrokeCap.Round,
-                            )
-                        }
-                    }
-
-                    is UpdateState.ReadyToInstall -> {
-                        Text(
-                            text = if (updateState.needsInstallPermission) {
-                                "Autorise « Cocon » à installer des applications dans les paramètres qui viennent de s'ouvrir, puis touche le bouton ci-dessous."
-                            } else {
-                                "Mise à jour v${updateState.update.versionName} téléchargée et prête !"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            onClick = onInstallReadyUpdate,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Text("Installer maintenant")
-                        }
-                    }
-
-                    is UpdateState.Error -> {
-                        Text(
-                            text = updateState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        OutlinedButton(
-                            onClick = onCheckForUpdates,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                        ) {
-                            Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Réessayer")
-                        }
-                    }
-                }
             }
         }
 
@@ -416,15 +299,186 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun UpdateSettingsCard(
+    updateState: UpdateState,
+    highlighted: Boolean,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (AvailableUpdate) -> Unit,
+    onInstallReadyUpdate: () -> Unit,
+    onRetryUpdate: () -> Unit,
+) {
+    SettingsCard(
+        title = if (highlighted) "✨ Mise à jour disponible" else "Mises à jour",
+        highlighted = highlighted,
+    ) {
+        Text(
+            text = "Version installée : v${BuildConfig.VERSION_NAME}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        when (updateState) {
+            UpdateState.Idle -> {
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Rechercher une mise à jour")
+                }
+            }
+
+            UpdateState.Checking -> {
+                Row(
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Vérification en cours…",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+
+            UpdateState.UpToDate -> {
+                Text(
+                    text = "Tu as déjà la dernière version ✨",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.secondary,
+                )
+                OutlinedButton(
+                    onClick = onCheckForUpdates,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Vérifier à nouveau")
+                }
+            }
+
+            is UpdateState.Available -> {
+                Text(
+                    text = "Nouvelle version disponible : v${updateState.update.versionName} ✨",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (updateState.update.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = updateState.update.releaseNotes,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = { onDownloadUpdate(updateState.update) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Télécharger et installer")
+                }
+            }
+
+            is UpdateState.Downloading -> {
+                val pct = updateState.progress?.let { "${(it * 100).roundToInt()} %" } ?: ""
+                Text(
+                    text = "Téléchargement de v${updateState.update.versionName}… $pct",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (updateState.progress != null) {
+                    LinearProgressIndicator(
+                        progress = { updateState.progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        strokeCap = StrokeCap.Round,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        strokeCap = StrokeCap.Round,
+                    )
+                }
+            }
+
+            is UpdateState.ReadyToInstall -> {
+                Text(
+                    text = if (updateState.needsInstallPermission) {
+                        "Autorise « Cocon » à installer des applications dans les paramètres qui viennent de s'ouvrir, puis touche le bouton ci-dessous."
+                    } else {
+                        "Mise à jour v${updateState.update.versionName} téléchargée et prête !"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = onInstallReadyUpdate,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Text("Installer maintenant")
+                }
+            }
+
+            is UpdateState.Error -> {
+                Text(
+                    text = updateState.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                OutlinedButton(
+                    onClick = onRetryUpdate,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                ) {
+                    Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Réessayer")
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsCard(
     title: String,
+    highlighted: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlighted) {
+                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f)
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (highlighted) {
+                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            },
+        ),
     ) {
         Column(
             modifier = Modifier

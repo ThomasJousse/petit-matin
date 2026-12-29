@@ -54,5 +54,8 @@ sealed interface UpdateState {
         val apkFile: File,
         val needsInstallPermission: Boolean = false,
     ) : UpdateState
-    data class Error(val message: String) : UpdateState
+    data class Error(
+        val message: String,
+        val failedUpdate: AvailableUpdate? = null,
+    ) : UpdateState
 }

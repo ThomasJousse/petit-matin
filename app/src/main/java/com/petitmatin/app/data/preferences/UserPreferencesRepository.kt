@@ -33,6 +33,7 @@ data class UserPreferences(
     val chimeSound: ChimeSound = ChimeSound.CARILLON,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val lastUpdateCheckMillis: Long = 0L,
+    val lastPromptedUpdateTag: String = "",
     val customActionsBackfilled: Boolean = false,
     /** Normalized (trimmed, lowercase) titles of habits pinned as priorities in the Habits dashboard. */
     val priorityHabits: Set<String> = emptySet(),
@@ -46,6 +47,7 @@ class UserPreferencesRepository(private val context: Context) {
         val CHIME_SOUND = stringPreferencesKey("chime_sound")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
+        val LAST_PROMPTED_UPDATE_TAG = stringPreferencesKey("last_prompted_update_tag")
         val CUSTOM_ACTIONS_BACKFILLED = booleanPreferencesKey("custom_actions_backfilled")
         val PRIORITY_HABITS = stringSetPreferencesKey("priority_habits")
     }
@@ -62,6 +64,7 @@ class UserPreferencesRepository(private val context: Context) {
                 ThemeMode.entries.firstOrNull { it.name == name }
             } ?: ThemeMode.SYSTEM,
             lastUpdateCheckMillis = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
+            lastPromptedUpdateTag = prefs[Keys.LAST_PROMPTED_UPDATE_TAG] ?: "",
             customActionsBackfilled = prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] ?: false,
             priorityHabits = prefs[Keys.PRIORITY_HABITS]
                 ?.map(::normalizeHabitKey)
@@ -93,6 +96,10 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setLastUpdateCheckMillis(timestampMillis: Long) {
         context.dataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timestampMillis }
+    }
+
+    suspend fun setLastPromptedUpdateTag(tagName: String) {
+        context.dataStore.edit { it[Keys.LAST_PROMPTED_UPDATE_TAG] = tagName.trim() }
     }
 
     suspend fun setCustomActionsBackfilled(done: Boolean) {

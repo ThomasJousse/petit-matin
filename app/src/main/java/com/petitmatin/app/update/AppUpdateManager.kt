@@ -3,6 +3,7 @@ package com.petitmatin.app.update
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.petitmatin.app.BuildConfig
@@ -21,12 +22,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AppUpdateManager(
     private val appContext: Context,
     private val preferencesRepository: UserPreferencesRepository,
 ) {
     companion object {
+        private const val TAG = "AppUpdateManager"
         private const val GITHUB_OWNER = "ThomasJousse"
         private const val GITHUB_REPO = "petit-matin"
         private const val LATEST_RELEASE_API =
@@ -37,6 +40,7 @@ class AppUpdateManager(
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val quietCheckInFlight = AtomicBoolean(false)
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -49,15 +53,53 @@ class AppUpdateManager(
     }
 
     /**
-     * Quiet background check on app startup (at most once every 30 min, silent on network failure).
+     * Called when the app returns to foreground: resumes install if unknown-sources permission
+     * was just granted, or triggers a quiet background check if the 30-min interval has elapsed.
+     */
+    fun onAppResumed() {
+        val ready = _state.value as? UpdateState.ReadyToInstall
+        if (ready != null && ready.needsInstallPermission && appContext.packageManager.canRequestPackageInstalls()) {
+            retryInstallIfReady()
+            return
+        }
+        checkQuietlyIfDue()
+    }
+
+    /**
+     * Quiet background check on app startup or resume (at most once every 30 min, silent on network failure).
      */
     fun checkQuietlyIfDue() {
-        if (_state.value !is UpdateState.Idle) return
+        val currentState = _state.value
+        if (!UpdatePromptPolicy.shouldRunQuietCheck(currentState, lastCheckMillis = 0L, nowMillis = 1L, intervalMs = 0L)) {
+            return
+        }
+        if (!quietCheckInFlight.compareAndSet(false, true)) return
         scope.launch {
-            val prefs = preferencesRepository.preferences.first()
-            val now = System.currentTimeMillis()
-            if (now - prefs.lastUpdateCheckMillis < AUTO_CHECK_INTERVAL_MS) return@launch
-            checkForUpdatesInternal(silent = true)
+            try {
+                val prefs = preferencesRepository.preferences.first()
+                val now = System.currentTimeMillis()
+                if (!UpdatePromptPolicy.shouldRunQuietCheck(
+                        state = _state.value,
+                        lastCheckMillis = prefs.lastUpdateCheckMillis,
+                        nowMillis = now,
+                        intervalMs = AUTO_CHECK_INTERVAL_MS,
+                    )
+                ) {
+                    return@launch
+                }
+                checkForUpdatesInternal(silent = true)
+            } finally {
+                quietCheckInFlight.set(false)
+            }
+        }
+    }
+
+    fun retryFailedDownloadOrCheck() {
+        val err = _state.value as? UpdateState.Error
+        if (err?.failedUpdate != null) {
+            downloadAndInstall(err.failedUpdate)
+        } else {
+            checkForUpdates()
         }
     }
 
@@ -97,9 +139,11 @@ class AppUpdateManager(
                 withContext(Dispatchers.Main) {
                     launchInstallerOrRequestPermission(update, targetFile)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to download update ${update.tagName}", e)
                 _state.value = UpdateState.Error(
-                    "Impossible de télécharger la mise à jour. Vérifie ta connexion Internet.",
+                    message = "Impossible de télécharger la mise à jour. Vérifie ta connexion Internet.",
+                    failedUpdate = update,
                 )
             }
         }
@@ -134,11 +178,13 @@ class AppUpdateManager(
 
             val parsed = parseLatestRelease(jsonText)
             if (parsed != null && VersionComparator.isNewerVersion(parsed.tagName, BuildConfig.VERSION_NAME)) {
+                _bannerDismissed.value = false
                 _state.value = UpdateState.Available(parsed)
             } else if (!silent) {
                 _state.value = UpdateState.UpToDate
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "Update check failed (silent=$silent)", e)
             if (!silent) {
                 _state.value = UpdateState.Error(
                     "Vérification impossible pour le moment. Es-tu bien connectée à Internet ?",
@@ -263,8 +309,12 @@ class AppUpdateManager(
         }
         runCatching {
             appContext.startActivity(installIntent)
-        }.onFailure {
-            _state.value = UpdateState.Error("Impossible d'ouvrir l'installateur Android.")
+        }.onFailure { e ->
+            Log.w(TAG, "Failed to launch Android package installer", e)
+            _state.value = UpdateState.Error(
+                message = "Impossible d'ouvrir l'installateur Android.",
+                failedUpdate = update,
+            )
         }
     }
 

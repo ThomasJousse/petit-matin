@@ -37,6 +37,7 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.RoutineMoment
@@ -62,6 +64,7 @@ import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
 import com.petitmatin.app.ui.components.EmojiPickerField
 import com.petitmatin.app.ui.components.SunMood
+import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
@@ -75,7 +78,9 @@ fun HomeScreen(
     activeTimer: TimerSessionState,
     updateState: UpdateState,
     updateBannerDismissed: Boolean,
-    onOpenUpdateSettings: () -> Unit,
+    onStartUpdate: (AvailableUpdate) -> Unit,
+    onInstallReadyUpdate: () -> Unit,
+    onRetryUpdate: () -> Unit,
     onDismissUpdateBanner: () -> Unit,
     onStartRoutine: (RoutineWithActions) -> Unit,
     onResumeActiveRoutine: () -> Unit,
@@ -150,56 +155,123 @@ fun HomeScreen(
             }
         }
 
-        // Gentle update banner when a newer release is available, downloading, or ready to install
+        // Gentle update banner: tapping launches download/install directly without navigating to Settings
         val bannerUpdate = when (updateState) {
             is UpdateState.Available -> updateState.update
             is UpdateState.Downloading -> updateState.update
             is UpdateState.ReadyToInstall -> updateState.update
+            is UpdateState.Error -> updateState.failedUpdate
             else -> null
         }
-        if (bannerUpdate != null && (!updateBannerDismissed || updateState is UpdateState.Downloading || updateState is UpdateState.ReadyToInstall)) {
+        val forceShowBanner = updateState is UpdateState.Downloading ||
+            updateState is UpdateState.ReadyToInstall ||
+            (updateState is UpdateState.Error && updateState.failedUpdate != null)
+        if (bannerUpdate != null && (!updateBannerDismissed || forceShowBanner)) {
             item {
+                val isError = updateState is UpdateState.Error
+                val bannerTitle = when (updateState) {
+                    is UpdateState.Downloading -> "Téléchargement de v${bannerUpdate.versionName}…"
+                    is UpdateState.ReadyToInstall -> "Mise à jour v${bannerUpdate.versionName} prête"
+                    is UpdateState.Error -> "Téléchargement interrompu (v${bannerUpdate.versionName})"
+                    else -> "Mise à jour v${bannerUpdate.versionName} disponible"
+                }
                 val updateSubtitle = when (updateState) {
                     is UpdateState.Downloading -> {
-                        val pct = updateState.progress?.let { " (${(it * 100).toInt()} %)" } ?: ""
+                        val pct = updateState.progress?.let { " ${(it * 100).toInt()} %" } ?: ""
                         "Téléchargement en cours…$pct"
                     }
-                    is UpdateState.ReadyToInstall -> "Téléchargée — touche pour installer"
-                    else -> "Une nouvelle version est disponible • Touche pour mettre à jour"
+                    is UpdateState.ReadyToInstall -> if (updateState.needsInstallPermission) {
+                        "Autorise l'installation puis touche ici"
+                    } else {
+                        "Téléchargée • Touche pour installer"
+                    }
+                    is UpdateState.Error -> "Touche ici pour réessayer"
+                    else -> "Touche ici pour télécharger et installer"
+                }
+                val containerColor = if (isError) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                }
+                val contentColor = if (isError) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onTertiaryContainer
+                }
+                val borderColor = if (isError) {
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                } else {
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)
                 }
                 Surface(
-                    onClick = onOpenUpdateSettings,
+                    onClick = {
+                        when (updateState) {
+                            is UpdateState.Available -> onStartUpdate(updateState.update)
+                            is UpdateState.ReadyToInstall -> onInstallReadyUpdate()
+                            is UpdateState.Error -> onRetryUpdate()
+                            else -> Unit
+                        }
+                    },
+                    enabled = updateState !is UpdateState.Downloading,
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)),
+                    color = containerColor,
+                    border = BorderStroke(1.dp, borderColor),
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("✨", style = MaterialTheme.typography.titleLarge)
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                text = "Mise à jour v${bannerUpdate.versionName} disponible",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                text = if (isError) "⚠️" else "✨",
+                                style = MaterialTheme.typography.titleLarge,
                             )
-                            Text(
-                                text = updateSubtitle,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
-                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = bannerTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = contentColor,
+                                )
+                                Text(
+                                    text = updateSubtitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = contentColor.copy(alpha = 0.85f),
+                                )
+                            }
+                            if (updateState is UpdateState.Available) {
+                                IconButton(onClick = onDismissUpdateBanner) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Masquer",
+                                        modifier = Modifier.size(18.dp),
+                                        tint = contentColor,
+                                    )
+                                }
+                            } else {
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
                         }
-                        if (updateState is UpdateState.Available) {
-                            IconButton(onClick = onDismissUpdateBanner) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Masquer",
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        if (updateState is UpdateState.Downloading) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val progressMod = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp)
+                                .height(6.dp)
+                            if (updateState.progress != null) {
+                                LinearProgressIndicator(
+                                    progress = { updateState.progress },
+                                    modifier = progressMod,
+                                    strokeCap = StrokeCap.Round,
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    modifier = progressMod,
+                                    strokeCap = StrokeCap.Round,
                                 )
                             }
                         }
