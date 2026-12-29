@@ -2,11 +2,14 @@ package com.petitmatin.app.timer
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
 import com.petitmatin.app.data.repository.RoutineRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +17,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+private const val TIMER_CONTROLLER_TAG = "RoutineTimerController"
 
 class RoutineTimerController(
     private val appContext: Context,
@@ -23,6 +30,10 @@ class RoutineTimerController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val stateLock = Any()
+    private val checkInMutex = Mutex()
+
+    @Volatile
+    private var completionLogIdDeferred: CompletableDeferred<Long>? = null
 
     @Volatile
     private var cachedAutoAdvance: Boolean = false
@@ -48,6 +59,7 @@ class RoutineTimerController(
     fun startRoutine(routineWithActions: RoutineWithActions) {
         if (routineWithActions.enabledActions.isEmpty()) return
         synchronized(stateLock) {
+            completionLogIdDeferred = null
             _state.value = TimerStateReducer.start(routineWithActions, cachedAutoAdvance)
         }
         NotificationHelper.cancelStepFinishedAlert(appContext)
@@ -93,16 +105,54 @@ class RoutineTimerController(
 
     fun stopAndReset() {
         synchronized(stateLock) {
+            completionLogIdDeferred = null
             _state.value = TimerStateReducer.reset()
         }
         NotificationHelper.cancelStepFinishedAlert(appContext)
         stopService()
     }
 
-    fun dismissCompletedScreen() {
-        synchronized(stateLock) {
+    fun saveCompletedCheckIn(mood: SessionMood?, note: String?) {
+        val deferred = synchronized(stateLock) { completionLogIdDeferred } ?: return
+        persistCheckIn(deferred, mood, note)
+    }
+
+    fun dismissCompletedScreen(
+        mood: SessionMood? = null,
+        note: String? = null,
+        saveCheckIn: Boolean = false,
+    ) {
+        val deferred = synchronized(stateLock) {
+            val existing = completionLogIdDeferred
             if (_state.value.status == StepStatus.COMPLETED) {
                 _state.value = TimerStateReducer.reset()
+                completionLogIdDeferred = null
+            }
+            existing
+        }
+        if (saveCheckIn && deferred != null) {
+            persistCheckIn(deferred, mood, note)
+        }
+    }
+
+    private fun persistCheckIn(
+        deferred: CompletableDeferred<Long>,
+        mood: SessionMood?,
+        note: String?,
+    ) {
+        val sanitizedNote = SessionMood.sanitizeNote(note)
+        scope.launch {
+            checkInMutex.withLock {
+                try {
+                    val logId = deferred.await()
+                    routineRepository.updateCompletionCheckIn(
+                        logId = logId,
+                        mood = mood,
+                        note = sanitizedNote,
+                    )
+                } catch (e: Exception) {
+                    Log.e(TIMER_CONTROLLER_TAG, "Failed to update completion check-in", e)
+                }
             }
         }
     }
@@ -145,16 +195,26 @@ class RoutineTimerController(
 
     private fun onRoutineCompleted(completedState: TimerSessionState) {
         stopService()
+        val deferred = CompletableDeferred<Long>()
+        synchronized(stateLock) {
+            completionLogIdDeferred = deferred
+        }
         scope.launch {
-            routineRepository.recordCompletion(
-                routineId = completedState.routineId,
-                routineName = completedState.routineName,
-                routineEmoji = completedState.routineEmoji,
-                totalDurationSeconds = completedState.totalElapsedSeconds.coerceAtLeast(1),
-                completedStepsCount = completedState.completedStepsCount,
-                totalStepsCount = completedState.steps.size,
-                stepOutcomes = completedState.recordedSteps,
-            )
+            try {
+                val logId = routineRepository.recordCompletion(
+                    routineId = completedState.routineId,
+                    routineName = completedState.routineName,
+                    routineEmoji = completedState.routineEmoji,
+                    totalDurationSeconds = completedState.totalElapsedSeconds.coerceAtLeast(1),
+                    completedStepsCount = completedState.completedStepsCount,
+                    totalStepsCount = completedState.steps.size,
+                    stepOutcomes = completedState.recordedSteps,
+                )
+                deferred.complete(logId)
+            } catch (e: Exception) {
+                Log.e(TIMER_CONTROLLER_TAG, "Failed to record routine completion", e)
+                deferred.completeExceptionally(e)
+            }
         }
     }
 

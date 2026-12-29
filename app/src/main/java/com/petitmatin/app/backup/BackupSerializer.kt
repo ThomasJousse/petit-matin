@@ -1,6 +1,7 @@
 package com.petitmatin.app.backup
 
 import com.petitmatin.app.data.local.RoutineMoment
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
@@ -194,6 +195,8 @@ object BackupSerializer {
             "totalDurationSeconds" to JsonNum(log.totalDurationSeconds.toString()),
             "completedStepsCount" to JsonNum(log.completedStepsCount.toString()),
             "totalStepsCount" to JsonNum(log.totalStepsCount.toString()),
+            "mood" to (log.mood?.let(::JsonStr) ?: JsonNull),
+            "note" to (log.note?.let(::JsonStr) ?: JsonNull),
             "steps" to JsonArr(log.steps.map(::encodeCompletionStepLog)),
         ),
     )
@@ -343,6 +346,16 @@ object BackupSerializer {
         val totalDurationSeconds = obj.requireInt("totalDurationSeconds", min = 0)
         val completedStepsCount = obj.requireInt("completedStepsCount", min = 0)
         val totalStepsCount = obj.requireInt("totalStepsCount", min = 0)
+        val moodRaw = obj.optNullableString("mood")?.trim()?.takeIf { it.isNotEmpty() }
+        val validMood = if (moodRaw != null) {
+            SessionMood.fromStored(moodRaw)?.name ?: throw ValidationException(
+                BackupErrorReason.INVALID_DATA,
+                "L'humeur enregistrée pour une session est invalide.",
+            )
+        } else {
+            null
+        }
+        val note = SessionMood.sanitizeNote(obj.optNullableString("note"))
         val stepsArr = obj.optArray("steps")
         val steps = stepsArr.items.mapIndexed { stepIdx, item ->
             decodeCompletionStepLog(item, stepIdx)
@@ -356,6 +369,8 @@ object BackupSerializer {
             totalDurationSeconds = totalDurationSeconds,
             completedStepsCount = completedStepsCount,
             totalStepsCount = totalStepsCount,
+            mood = validMood,
+            note = note,
             steps = steps,
         )
     }

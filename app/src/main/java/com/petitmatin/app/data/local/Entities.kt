@@ -24,6 +24,33 @@ enum class RoutineMoment(
     }
 }
 
+enum class SessionMood(
+    val label: String,
+    val emoji: String,
+) {
+    PEACEFUL("Apaisé", "😌"),
+    ENERGIZED("En forme", "🌟"),
+    TIRED("Fatigué", "😴"),
+    GENTLE("Doucement", "☁️"),
+    ;
+
+    companion object {
+        const val MAX_NOTE_LENGTH = 280
+
+        fun fromStored(value: String?): SessionMood? {
+            if (value.isNullOrBlank()) return null
+            val normalized = value.trim()
+            return entries.firstOrNull { it.name == normalized }
+        }
+
+        fun sanitizeNote(raw: String?): String? {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return null
+            return trimmed.take(MAX_NOTE_LENGTH)
+        }
+    }
+}
+
 @Entity(tableName = "routines")
 data class RoutineEntity(
     @PrimaryKey(autoGenerate = true)
@@ -118,7 +145,14 @@ data class CompletionLogEntity(
     val totalDurationSeconds: Int,
     val completedStepsCount: Int,
     val totalStepsCount: Int,
-)
+    /** Optional SessionMood.name */
+    val mood: String? = null,
+    /** Optional short user note about the session */
+    val note: String? = null,
+) {
+    val sessionMood: SessionMood?
+        get() = SessionMood.fromStored(mood)
+}
 
 @Entity(
     tableName = "completion_step_logs",

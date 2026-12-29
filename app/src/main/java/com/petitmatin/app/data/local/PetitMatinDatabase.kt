@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CompletionLogEntity::class,
         CompletionStepLogEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class PetitMatinDatabase : RoomDatabase() {
@@ -111,6 +111,17 @@ abstract class PetitMatinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `completion_logs` ADD COLUMN `mood` TEXT DEFAULT NULL",
+                )
+                db.execSQL(
+                    "ALTER TABLE `completion_logs` ADD COLUMN `note` TEXT DEFAULT NULL",
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: PetitMatinDatabase? = null
 
@@ -127,6 +138,7 @@ abstract class PetitMatinDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
+                        MIGRATION_6_7,
                     )
                     .build()
                     .also { INSTANCE = it }

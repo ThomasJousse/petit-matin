@@ -6,8 +6,8 @@ import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
 
 const val BACKUP_FORMAT_ID = "cocon-backup"
-const val BACKUP_SCHEMA_VERSION = 1
-const val MAX_SUPPORTED_BACKUP_SCHEMA_VERSION = 1
+const val BACKUP_SCHEMA_VERSION = 2
+const val MAX_SUPPORTED_BACKUP_SCHEMA_VERSION = 2
 const val MAX_BACKUP_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
 
 data class BackupDocument(
@@ -72,6 +72,8 @@ data class BackupCompletionLog(
     val totalDurationSeconds: Int,
     val completedStepsCount: Int,
     val totalStepsCount: Int,
+    val mood: String? = null,
+    val note: String? = null,
     val steps: List<BackupCompletionStepLog> = emptyList(),
 )
 

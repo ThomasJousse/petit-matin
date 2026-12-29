@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.SkipNext
@@ -61,7 +62,10 @@ import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.CompletionLogWithSteps
 import com.petitmatin.app.data.local.CompletionStepLogEntity
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.ui.components.ManualCompletionBottomSheet
+import com.petitmatin.app.ui.components.SessionCheckInEditBottomSheet
+import com.petitmatin.app.ui.components.SessionCheckInSummaryBox
 import com.petitmatin.app.util.TimeFormatters
 import java.time.Instant
 import java.time.LocalDate
@@ -76,17 +80,21 @@ fun HistoryScreen(
     routines: List<RoutineWithActions>,
     onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
     onDeleteLog: (Long) -> Unit,
+    onUpdateSessionCheckIn: suspend (logId: Long, mood: SessionMood?, note: String?) -> Unit,
     onRecordManualCompletion: suspend (
         routine: RoutineWithActions,
         date: LocalDate,
         skippedActionIds: Set<Long>,
         skippedSubActionIds: Set<Long>,
+        mood: SessionMood?,
+        note: String?,
     ) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var displayedMonth by remember { mutableStateOf(YearMonth.now()) }
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var pendingDeleteLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
+    var editingCheckInLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
     var showManualSheet by remember { mutableStateOf(false) }
 
     val eligibleRoutines = remember(routines) {
@@ -211,6 +219,7 @@ fun HistoryScreen(
                     logWithSteps = logWithSteps,
                     initiallyExpanded = idx == 0,
                     onToggleStepSkipped = onToggleStepSkipped,
+                    onEditCheckIn = { editingCheckInLog = logWithSteps },
                     onRequestDelete = { pendingDeleteLog = logWithSteps },
                 )
             }
@@ -250,6 +259,26 @@ fun HistoryScreen(
         )
     }
 
+    editingCheckInLog?.let { target ->
+        val log = target.log
+        val formattedTime = remember(log.completedAtMillis) {
+            Instant.ofEpochMilli(log.completedAtMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("d MMM 'à' HH'h'mm", Locale.FRANCE))
+        }
+        SessionCheckInEditBottomSheet(
+            routineEmoji = log.routineEmoji,
+            routineName = log.routineName,
+            subtitle = formattedTime,
+            initialMood = log.sessionMood,
+            initialNote = log.note,
+            onDismiss = { editingCheckInLog = null },
+            onSave = { mood, note ->
+                onUpdateSessionCheckIn(log.id, mood, note)
+            },
+        )
+    }
+
     if (showManualSheet && eligibleRoutines.isNotEmpty()) {
         val loggedRoutineIdsForSelectedDay = remember(selectedDayLogs) {
             selectedDayLogs.map { it.log.routineId }.toSet()
@@ -267,8 +296,8 @@ fun HistoryScreen(
             date = selectedDate,
             allowRoutineSelection = true,
             onDismiss = { showManualSheet = false },
-            onConfirm = { routine, skippedActions, skippedSubs ->
-                onRecordManualCompletion(routine, selectedDate, skippedActions, skippedSubs)
+            onConfirm = { routine, skippedActions, skippedSubs, mood, note ->
+                onRecordManualCompletion(routine, selectedDate, skippedActions, skippedSubs, mood, note)
             },
         )
     }
@@ -430,10 +459,14 @@ private fun RoutineHistoryDetailCard(
     logWithSteps: CompletionLogWithSteps,
     initiallyExpanded: Boolean,
     onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
+    onEditCheckIn: () -> Unit,
     onRequestDelete: () -> Unit,
 ) {
     val log = logWithSteps.log
     val steps = logWithSteps.sortedSteps
+    val mood = log.sessionMood
+    val note = log.note
+    val hasCheckIn = mood != null || !note.isNullOrBlank()
     var expanded by remember(log.id) { mutableStateOf(initiallyExpanded) }
 
     val timeStr = remember(log.completedAtMillis) {
@@ -494,6 +527,16 @@ private fun RoutineHistoryDetailCard(
                 )
             }
 
+            if (hasCheckIn) {
+                Spacer(modifier = Modifier.height(10.dp))
+                SessionCheckInSummaryBox(
+                    mood = mood,
+                    note = note,
+                    expanded = expanded,
+                    onClick = if (expanded) onEditCheckIn else null,
+                )
+            }
+
             AnimatedVisibility(visible = expanded) {
                 Column(
                     modifier = Modifier.padding(top = 12.dp),
@@ -515,8 +558,22 @@ private fun RoutineHistoryDetailCard(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        TextButton(onClick = onEditCheckIn) {
+                            Icon(
+                                imageVector = Icons.Rounded.EditNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (hasCheckIn) "Modifier le ressenti" else "Ajouter un ressenti",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+
                         TextButton(
                             onClick = onRequestDelete,
                             colors = ButtonDefaults.textButtonColors(
@@ -530,7 +587,7 @@ private fun RoutineHistoryDetailCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Supprimer cette séance",
+                                text = "Supprimer",
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }

@@ -13,6 +13,7 @@ import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineSubActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.history.HabitAnalyticsCalculator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,6 +79,10 @@ class ManualCompletionRepositoryTest {
             stepLogs.count { it.completionLogId == logId && !it.isSubAction && !it.wasSkipped }
 
         override suspend fun updateCompletedStepsCount(logId: Long, completedStepsCount: Int) {}
+        override suspend fun updateLogCheckIn(logId: Long, mood: String?, note: String?) {
+            val idx = logs.indexOfFirst { it.id == logId }
+            if (idx >= 0) logs[idx] = logs[idx].copy(mood = mood, note = note)
+        }
         override suspend fun deleteLogById(logId: Long) {
             logs.removeAll { it.id == logId }
             stepLogs.removeAll { it.completionLogId == logId }
@@ -384,5 +389,35 @@ class ManualCompletionRepositoryTest {
         )
         assertNull(emptyResult)
         assertTrue(completionDao.logs.isEmpty())
+    }
+
+    @Test
+    fun manualCompletionStoresOptionalMoodAndSanitizedNoteAndSupportsLaterEdit() = runTest {
+        val completionDao = FakeCompletionDao()
+        val repo = RoutineRepository(StubRoutineDao(), StubCustomActionDao(), completionDao)
+        val today = LocalDate.of(2026, 12, 29)
+
+        val logId = repo.recordManualCompletion(
+            routineWithActions = sampleRoutine(),
+            date = today,
+            mood = SessionMood.GENTLE,
+            note = "  Fait tranquillement après le petit déjeuner  ",
+            today = today,
+            nowMillis = 1_500_000L,
+        )
+
+        assertNotNull(logId)
+        val inserted = completionDao.logs.single()
+        assertEquals(SessionMood.GENTLE, inserted.sessionMood)
+        assertEquals("Fait tranquillement après le petit déjeuner", inserted.note)
+
+        repo.updateCompletionCheckIn(
+            logId = inserted.id,
+            mood = SessionMood.ENERGIZED,
+            note = "   ",
+        )
+        val updated = completionDao.logs.single()
+        assertEquals(SessionMood.ENERGIZED, updated.sessionMood)
+        assertNull(updated.note)
     }
 }

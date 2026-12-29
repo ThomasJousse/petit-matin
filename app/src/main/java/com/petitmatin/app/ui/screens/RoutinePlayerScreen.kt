@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -68,9 +69,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.timer.StepStatus
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
+import com.petitmatin.app.ui.components.SessionMoodSelector
+import com.petitmatin.app.ui.components.SessionNoteField
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
@@ -86,7 +90,8 @@ fun RoutinePlayerScreen(
     onSkipStep: () -> Unit,
     onToggleSubAction: (Long) -> Unit,
     onQuitRoutine: () -> Unit,
-    onDismissCompleted: () -> Unit,
+    onSaveCompletedCheckIn: (SessionMood?, String?) -> Unit,
+    onDismissCompleted: (mood: SessionMood?, note: String?, saveCheckIn: Boolean) -> Unit,
     onBackToHomeKeepingRunning: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -101,6 +106,9 @@ fun RoutinePlayerScreen(
     }
 
     var showQuitDialog by remember { mutableStateOf(false) }
+    var completedMood by remember(state.status) { mutableStateOf<SessionMood?>(null) }
+    var completedNote by remember(state.status) { mutableStateOf("") }
+    var hasModifiedCheckIn by remember(state.status) { mutableStateOf(false) }
 
     // Keep estimated end time fresh even while paused or waiting
     var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -116,7 +124,7 @@ fun RoutinePlayerScreen(
 
     BackHandler(enabled = state.isActive || state.status == StepStatus.COMPLETED) {
         if (state.status == StepStatus.COMPLETED) {
-            onDismissCompleted()
+            onDismissCompleted(completedMood, completedNote, hasModifiedCheckIn)
         } else {
             showQuitDialog = true
         }
@@ -129,7 +137,20 @@ fun RoutinePlayerScreen(
         if (state.status == StepStatus.COMPLETED) {
             RoutineCompletedView(
                 state = state,
-                onDone = onDismissCompleted,
+                selectedMood = completedMood,
+                note = completedNote,
+                onSelectMood = { mood ->
+                    completedMood = mood
+                    hasModifiedCheckIn = true
+                    onSaveCompletedCheckIn(mood, completedNote)
+                },
+                onNoteChange = { updated ->
+                    completedNote = updated
+                    hasModifiedCheckIn = true
+                },
+                onDone = {
+                    onDismissCompleted(completedMood, completedNote, hasModifiedCheckIn)
+                },
             )
         } else if (state.currentStep == null) {
             Box(
@@ -566,24 +587,30 @@ fun RoutinePlayerScreen(
 @Composable
 private fun RoutineCompletedView(
     state: TimerSessionState,
+    selectedMood: SessionMood?,
+    note: String,
+    onSelectMood: (SessionMood?) -> Unit,
+    onNoteChange: (String) -> Unit,
     onDone: () -> Unit,
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 24.dp),
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         CoconMascot(
             mood = SunMood.CELEBRATING,
             isEvening = SunTimesCalculator.isMoonTime() || state.routineEmoji == "🌙",
-            size = 148.dp,
+            size = 120.dp,
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Text(
             text = "Beau moment pris pour toi !",
@@ -592,16 +619,16 @@ private fun RoutineCompletedView(
             color = MaterialTheme.colorScheme.onBackground,
         )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Text(
             text = "Tu viens de terminer ta routine à ton rythme. Elle a été ajoutée en douceur dans ton historique.",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -612,7 +639,7 @@ private fun RoutineCompletedView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 18.dp, horizontal = 16.dp),
+                    .padding(vertical = 16.dp, horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -649,8 +676,57 @@ private fun RoutineCompletedView(
             }
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
+        // Gentle optional check-in card
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Comment te sens-tu ?",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (selectedMood != null) "${selectedMood.emoji} Enregistré" else "Facultatif",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selectedMood != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+
+                SessionMoodSelector(
+                    selectedMood = selectedMood,
+                    onSelectMood = onSelectMood,
+                )
+
+                SessionNoteField(
+                    note = note,
+                    onNoteChange = onNoteChange,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(22.dp))
+
+        val hasCheckIn = selectedMood != null || note.isNotBlank()
         Button(
             onClick = onDone,
             modifier = Modifier
@@ -658,7 +734,10 @@ private fun RoutineCompletedView(
                 .height(54.dp),
             shape = RoundedCornerShape(27.dp),
         ) {
-            Text("Retour à l'accueil", style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = if (hasCheckIn) "Enregistrer et revenir à l'accueil" else "Retour à l'accueil",
+                style = MaterialTheme.typography.titleMedium,
+            )
         }
     }
 }

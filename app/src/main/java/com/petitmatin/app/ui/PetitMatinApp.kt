@@ -341,12 +341,14 @@ fun PetitMatinApp(
                                 launchSingleTop = true
                             }
                         },
-                        onRecordManualCompletion = { routine, skippedActionIds, skippedSubActionIds ->
+                        onRecordManualCompletion = { routine, skippedActionIds, skippedSubActionIds, mood, note ->
                             val savedId = app.routineRepository.recordManualCompletion(
                                 routineWithActions = routine,
                                 date = LocalDate.now(),
                                 skippedActionIds = skippedActionIds,
                                 skippedSubActionIds = skippedSubActionIds,
+                                mood = mood,
+                                note = note,
                             )
                             if (savedId != null) {
                                 scope.launch {
@@ -383,12 +385,21 @@ fun PetitMatinApp(
                         onDeleteLog = { logId ->
                             scope.launch { app.routineRepository.deleteCompletionLog(logId) }
                         },
-                        onRecordManualCompletion = { routine, date, skippedActionIds, skippedSubActionIds ->
+                        onUpdateSessionCheckIn = { logId, mood, note ->
+                            app.routineRepository.updateCompletionCheckIn(
+                                logId = logId,
+                                mood = mood,
+                                note = note,
+                            )
+                        },
+                        onRecordManualCompletion = { routine, date, skippedActionIds, skippedSubActionIds, mood, note ->
                             val savedId = app.routineRepository.recordManualCompletion(
                                 routineWithActions = routine,
                                 date = date,
                                 skippedActionIds = skippedActionIds,
                                 skippedSubActionIds = skippedSubActionIds,
+                                mood = mood,
+                                note = note,
                             )
                             if (savedId != null) {
                                 val dateLabel = if (date == LocalDate.now()) {
@@ -605,8 +616,15 @@ fun PetitMatinApp(
                             app.timerController.stopAndReset()
                             navController.popBackStack()
                         },
-                        onDismissCompleted = {
-                            app.timerController.dismissCompletedScreen()
+                        onSaveCompletedCheckIn = { mood, note ->
+                            app.timerController.saveCompletedCheckIn(mood, note)
+                        },
+                        onDismissCompleted = { mood, note, saveCheckIn ->
+                            app.timerController.dismissCompletedScreen(
+                                mood = mood,
+                                note = note,
+                                saveCheckIn = saveCheckIn,
+                            )
                             navController.popBackStack(Routes.HOME, inclusive = false)
                         },
                         onBackToHomeKeepingRunning = {

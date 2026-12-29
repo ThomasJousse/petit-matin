@@ -13,6 +13,7 @@ import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineSubActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.repository.RoutineRepository
 import kotlinx.coroutines.flow.Flow
@@ -159,6 +160,10 @@ class BackupRepositoryRestoreTest {
         override suspend fun setStepSkipped(stepLogId: Long, wasSkipped: Boolean) {}
         override suspend fun countCompletedMainSteps(logId: Long): Int = 0
         override suspend fun updateCompletedStepsCount(logId: Long, completedStepsCount: Int) {}
+        override suspend fun updateLogCheckIn(logId: Long, mood: String?, note: String?) {
+            val idx = logs.indexOfFirst { it.id == logId }
+            if (idx >= 0) logs[idx] = logs[idx].copy(mood = mood, note = note)
+        }
         override suspend fun deleteLogById(logId: Long) {
             logs.removeAll { it.id == logId }
             stepLogs.removeAll { it.completionLogId == logId }
@@ -263,6 +268,8 @@ class BackupRepositoryRestoreTest {
                 totalDurationSeconds = 900,
                 completedStepsCount = 1,
                 totalStepsCount = 1,
+                mood = SessionMood.PEACEFUL.name,
+                note = "  Matin calme et reposant  ",
                 steps = listOf(
                     BackupCompletionStepLog(
                         actionTitle = "Marche",
@@ -293,6 +300,8 @@ class BackupRepositoryRestoreTest {
         // Completion log routineId was remapped from old backup id (7L) to new generated routine id
         val restoredLog = completionDao.logs.single()
         assertEquals(restoredRoutines[0].id, restoredLog.routineId)
+        assertEquals(SessionMood.PEACEFUL, restoredLog.sessionMood)
+        assertEquals("Matin calme et reposant", restoredLog.note)
         assertEquals(1, completionDao.stepLogs.size)
         assertEquals(restoredLog.id, completionDao.stepLogs.single().completionLogId)
 
@@ -307,6 +316,8 @@ class BackupRepositoryRestoreTest {
         assertEquals(2, snapshot.routines.size)
         assertEquals("Podcast", snapshot.routines.first().actions.single().subActions.single().title)
         assertEquals(1, snapshot.completionLogs.size)
+        assertEquals(SessionMood.PEACEFUL.name, snapshot.completionLogs.single().mood)
+        assertEquals("Matin calme et reposant", snapshot.completionLogs.single().note)
         assertTrue(snapshot.actionLibrary.any { it.sourceBuiltInId == "make_bed" && it.isDeleted })
     }
 }

@@ -1,6 +1,7 @@
 package com.petitmatin.app.backup
 
 import com.petitmatin.app.data.local.RoutineMoment
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.ThemeMode
@@ -106,6 +107,8 @@ class BackupSerializerTest {
                 totalDurationSeconds = 1900,
                 completedStepsCount = 1,
                 totalStepsCount = 2,
+                mood = SessionMood.PEACEFUL.name,
+                note = "Très bon moment au soleil ☀️\nAvec une tisane",
                 steps = listOf(
                     BackupCompletionStepLog(
                         actionTitle = "Marche sur tapis",
@@ -329,6 +332,66 @@ class BackupSerializerTest {
             """.trimIndent(),
         )
         assertEquals(BackupErrorReason.INVALID_DATA, (invalidTheme as BackupParseResult.Error).reason)
+
+        val invalidMood = BackupSerializer.decode(
+            """
+            {
+              "format": "cocon-backup",
+              "schemaVersion": 2,
+              "exportedAtMillis": 1,
+              "routines": [],
+              "actionLibrary": [],
+              "completionLogs": [
+                {
+                  "routineName": "Matin",
+                  "completedDate": "2026-12-28",
+                  "completedAtMillis": 10,
+                  "totalDurationSeconds": 60,
+                  "completedStepsCount": 1,
+                  "totalStepsCount": 1,
+                  "mood": "SUPER_STRESSED"
+                }
+              ],
+              "preferences": {}
+            }
+            """.trimIndent(),
+        )
+        assertEquals(BackupErrorReason.INVALID_DATA, (invalidMood as BackupParseResult.Error).reason)
+    }
+
+    @Test
+    fun decodesLegacySchemaV1BackupWithoutMoodOrNoteFields() {
+        val rawV1 = """
+            {
+              "format": "cocon-backup",
+              "schemaVersion": 1,
+              "exportedAtMillis": 1000,
+              "appVersion": "2.7.0",
+              "routines": [],
+              "actionLibrary": [],
+              "completionLogs": [
+                {
+                  "routineId": 1,
+                  "routineName": "Matin doux",
+                  "routineEmoji": "☀️",
+                  "completedDate": "2026-12-27",
+                  "completedAtMillis": 2000,
+                  "totalDurationSeconds": 600,
+                  "completedStepsCount": 3,
+                  "totalStepsCount": 3,
+                  "steps": []
+                }
+              ],
+              "preferences": {}
+            }
+        """.trimIndent()
+
+        val result = BackupSerializer.decode(rawV1)
+        assertTrue("Expected success, got $result", result is BackupParseResult.Success)
+        val log = (result as BackupParseResult.Success).document.completionLogs.single()
+        assertEquals("Matin doux", log.routineName)
+        assertNull(log.mood)
+        assertNull(log.note)
     }
 
     @Test

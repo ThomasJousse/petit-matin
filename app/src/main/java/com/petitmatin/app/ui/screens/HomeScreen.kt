@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
@@ -92,6 +93,8 @@ fun HomeScreen(
         routine: RoutineWithActions,
         skippedActionIds: Set<Long>,
         skippedSubActionIds: Set<Long>,
+        mood: SessionMood?,
+        note: String?,
     ) -> Unit,
     onResumeActiveRoutine: () -> Unit,
     onEditRoutine: (Long) -> Unit,
@@ -481,8 +484,8 @@ fun HomeScreen(
             date = LocalDate.now(),
             allowRoutineSelection = false,
             onDismiss = { manualCompletionTarget = null },
-            onConfirm = { routine, skippedActions, skippedSubs ->
-                onRecordManualCompletion(routine, skippedActions, skippedSubs)
+            onConfirm = { routine, skippedActions, skippedSubs, mood, note ->
+                onRecordManualCompletion(routine, skippedActions, skippedSubs, mood, note)
             },
         )
     }

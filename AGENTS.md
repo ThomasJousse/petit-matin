@@ -4,7 +4,7 @@ Application Android native de routines douces et chronométrées (Kotlin + Jetpa
 
 ## Stack
 - **Langage & UI** : Kotlin, Jetpack Compose, Material 3, Navigation Compose (`compileSdk = 35`, `minSdk = 26`, JDK 17).
-- **Données locales** : Room (`PetitMatinDatabase`, schéma v6, KSP) + DataStore Preferences (`UserPreferencesRepository`).
+- **Données locales** : Room (`PetitMatinDatabase`, schéma v7, KSP) + DataStore Preferences (`UserPreferencesRepository`).
 - **Tests** : JUnit 4 + `kotlinx-coroutines-test` (`app/src/test`).
 
 ## Commandes de vérification

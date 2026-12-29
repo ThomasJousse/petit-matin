@@ -11,9 +11,9 @@
 - [x] Proposer une feuille de confirmation simple permettant de décocher les étapes éventuellement sautées avant d'enregistrer et de mettre à jour instantanément l'historique et les courbes d'habitudes.
 
 ## Lot 3 — Mini check-in d'humeur et petite note après la routine
-- [ ] Ajouter les champs optionnels d'humeur (`mood`) et de note (`note`) sur les sessions complétées avec une migration Room explicite v6 → v7 non destructive et mettre à jour le format de sauvegarde/restauration JSON + tests unitaires.
-- [ ] Proposer un check-in d'humeur facultatif en 1 tap (ex. Apaisé, En forme, Fatigué, Doucement) et un champ de petite note sur l'écran de fin de routine (et en option lors du rattrapage manuel).
-- [ ] Afficher l'humeur et la note sur les sessions dans l'Historique avec possibilité de les ajouter ou modifier a posteriori.
+- [x] Ajouter les champs optionnels d'humeur (`mood`) et de note (`note`) sur les sessions complétées avec une migration Room explicite v6 → v7 non destructive et mettre à jour le format de sauvegarde/restauration JSON + tests unitaires.
+- [x] Proposer un check-in d'humeur facultatif en 1 tap (ex. Apaisé, En forme, Fatigué, Doucement) et un champ de petite note sur l'écran de fin de routine (et en option lors du rattrapage manuel).
+- [x] Afficher l'humeur et la note sur les sessions dans l'Historique avec possibilité de les ajouter ou modifier a posteriori.
 
 ## Lot 4 — Ajustement malin des durées réelles
 - [ ] Créer la logique métier pure (testée unitairement) qui analyse l'historique récent d'une routine pour détecter les étapes non sautées dont la durée réelle diffère régulièrement de la durée prévue et calculer une durée suggérée arrondie.

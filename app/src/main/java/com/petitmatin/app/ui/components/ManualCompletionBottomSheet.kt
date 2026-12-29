@@ -1,6 +1,7 @@
 package com.petitmatin.app.ui.components
 
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,17 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.petitmatin.app.data.local.RoutineActionWithSubActions
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -71,6 +77,8 @@ fun ManualCompletionBottomSheet(
         routine: RoutineWithActions,
         skippedActionIds: Set<Long>,
         skippedSubActionIds: Set<Long>,
+        mood: SessionMood?,
+        note: String?,
     ) -> Unit,
 ) {
     val eligibleRoutines = remember(routines) {
@@ -98,6 +106,9 @@ fun ManualCompletionBottomSheet(
 
     var skippedActionIds by remember(selectedRoutine.routine.id) { mutableStateOf(emptySet<Long>()) }
     var skippedSubActionIds by remember(selectedRoutine.routine.id) { mutableStateOf(emptySet<Long>()) }
+    var selectedMood by remember { mutableStateOf<SessionMood?>(null) }
+    var noteText by remember { mutableStateOf("") }
+    var showCheckInSection by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
@@ -126,6 +137,8 @@ fun ManualCompletionBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 22.dp),
@@ -232,13 +245,11 @@ fun ManualCompletionBottomSheet(
                 }
             }
 
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 340.dp),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(enabledActions, key = { it.action.id }) { actionWithSubs ->
+                enabledActions.forEach { actionWithSubs ->
                     ManualStepSelectionCard(
                         actionWithSubs = actionWithSubs,
                         isMainChecked = actionWithSubs.action.id !in skippedActionIds,
@@ -269,6 +280,84 @@ fun ManualCompletionBottomSheet(
                             errorMessage = null
                         },
                     )
+                }
+            }
+
+            // Optional mood & note check-in section
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isSaving) {
+                                showCheckInSection = !showCheckInSection
+                            }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EditNote,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val checkInHeader = when {
+                            selectedMood != null && noteText.isNotBlank() ->
+                                "${selectedMood!!.emoji} ${selectedMood!!.label} • Note ajoutée"
+                            selectedMood != null ->
+                                "${selectedMood!!.emoji} ${selectedMood!!.label}"
+                            noteText.isNotBlank() ->
+                                "Petite note ajoutée"
+                            else ->
+                                "Humeur et petite note (facultatif)"
+                        }
+                        Text(
+                            text = checkInHeader,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (selectedMood != null || noteText.isNotBlank()) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Icon(
+                            imageVector = if (showCheckInSection) {
+                                Icons.Rounded.ExpandLess
+                            } else {
+                                Icons.Rounded.ExpandMore
+                            },
+                            contentDescription = if (showCheckInSection) "Masquer" else "Afficher",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    AnimatedVisibility(visible = showCheckInSection) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            SessionMoodSelector(
+                                selectedMood = selectedMood,
+                                onSelectMood = { selectedMood = it },
+                                enabled = !isSaving,
+                            )
+                            SessionNoteField(
+                                note = noteText,
+                                onNoteChange = { noteText = it },
+                                enabled = !isSaving,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -306,7 +395,13 @@ fun ManualCompletionBottomSheet(
                         errorMessage = null
                         scope.launch {
                             try {
-                                onConfirm(selectedRoutine, skippedActionIds, skippedSubActionIds)
+                                onConfirm(
+                                    selectedRoutine,
+                                    skippedActionIds,
+                                    skippedSubActionIds,
+                                    selectedMood,
+                                    SessionMood.sanitizeNote(noteText),
+                                )
                                 onDismiss()
                             } catch (e: Exception) {
                                 Log.e(TAG, "Failed to save manual routine completion", e)

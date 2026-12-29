@@ -18,6 +18,7 @@ import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineSubActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
+import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.model.CatalogAction
@@ -114,6 +115,8 @@ class RoutineRepository(
                 totalDurationSeconds = logWithSteps.log.totalDurationSeconds,
                 completedStepsCount = logWithSteps.log.completedStepsCount,
                 totalStepsCount = logWithSteps.log.totalStepsCount,
+                mood = SessionMood.fromStored(logWithSteps.log.mood)?.name,
+                note = SessionMood.sanitizeNote(logWithSteps.log.note),
                 steps = logWithSteps.sortedSteps.map { step ->
                     BackupCompletionStepLog(
                         actionTitle = step.actionTitle,
@@ -244,6 +247,8 @@ class RoutineRepository(
                     totalDurationSeconds = backupLog.totalDurationSeconds.coerceAtLeast(0),
                     completedStepsCount = backupLog.completedStepsCount.coerceAtLeast(0),
                     totalStepsCount = backupLog.totalStepsCount.coerceAtLeast(0),
+                    mood = SessionMood.fromStored(backupLog.mood)?.name,
+                    note = SessionMood.sanitizeNote(backupLog.note),
                 )
                 val stepEntities = backupLog.steps.mapIndexed { idx, step ->
                     CompletionStepLogEntity(
@@ -619,6 +624,8 @@ class RoutineRepository(
         completedStepsCount: Int,
         totalStepsCount: Int,
         stepOutcomes: List<StepOutcome> = emptyList(),
+        mood: SessionMood? = null,
+        note: String? = null,
         date: LocalDate = LocalDate.now(),
         completedAtMillis: Long = System.currentTimeMillis(),
     ): Long {
@@ -631,6 +638,8 @@ class RoutineRepository(
             totalDurationSeconds = totalDurationSeconds,
             completedStepsCount = completedStepsCount,
             totalStepsCount = totalStepsCount,
+            mood = mood?.name,
+            note = SessionMood.sanitizeNote(note),
         )
         val stepEntities = stepOutcomes.mapIndexed { index, outcome ->
             CompletionStepLogEntity(
@@ -650,7 +659,7 @@ class RoutineRepository(
 
     /**
      * Records a routine completed manually ("without the timer") for [date], allowing the user
-     * to mark specific main steps or sub-actions as skipped.
+     * to mark specific main steps or sub-actions as skipped and optionally attach a mood and note.
      *
      * Returns the inserted log ID, or null if [date] is in the future or the routine has no enabled steps.
      */
@@ -659,6 +668,8 @@ class RoutineRepository(
         date: LocalDate = LocalDate.now(),
         skippedActionIds: Set<Long> = emptySet(),
         skippedSubActionIds: Set<Long> = emptySet(),
+        mood: SessionMood? = null,
+        note: String? = null,
         today: LocalDate = LocalDate.now(),
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
@@ -737,8 +748,23 @@ class RoutineRepository(
             completedStepsCount = completedMainCount,
             totalStepsCount = enabledActions.size,
             stepOutcomes = outcomes,
+            mood = mood,
+            note = note,
             date = date,
             completedAtMillis = completedAtMillis,
+        )
+    }
+
+    suspend fun updateCompletionCheckIn(
+        logId: Long,
+        mood: SessionMood?,
+        note: String?,
+    ) {
+        if (logId <= 0L) return
+        completionDao.updateLogCheckIn(
+            logId = logId,
+            mood = mood?.name,
+            note = SessionMood.sanitizeNote(note),
         )
     }
 
