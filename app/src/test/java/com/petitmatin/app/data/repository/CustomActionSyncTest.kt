@@ -7,6 +7,7 @@ import com.petitmatin.app.data.local.CompletionStepLogEntity
 import com.petitmatin.app.data.local.CustomActionDao
 import com.petitmatin.app.data.local.CustomActionEntity
 import com.petitmatin.app.data.local.RoutineActionEntity
+import com.petitmatin.app.data.local.RoutineActionWithSubActions
 import com.petitmatin.app.data.local.RoutineDao
 import com.petitmatin.app.data.local.RoutineEntity
 import com.petitmatin.app.data.local.RoutineSubActionEntity
@@ -57,12 +58,13 @@ class CustomActionSyncTest {
         val renamedActions = mutableListOf<Triple<String, String, String>>()
         val renamedSubActions = mutableListOf<Triple<String, String, String>>()
         val existingActions = mutableListOf<RoutineActionEntity>()
+        val routinesWithActions = mutableListOf<RoutineWithActions>()
 
-        override fun observeRoutinesWithActions(): Flow<List<RoutineWithActions>> = MutableStateFlow(emptyList())
+        override fun observeRoutinesWithActions(): Flow<List<RoutineWithActions>> = MutableStateFlow(routinesWithActions)
         override fun observeRoutineWithActions(routineId: Long): Flow<RoutineWithActions?> = MutableStateFlow(null)
         override suspend fun getRoutineWithActions(routineId: Long): RoutineWithActions? = null
-        override suspend fun getAllRoutines(): List<RoutineEntity> = emptyList()
-        override suspend fun getAllRoutinesWithActions(): List<RoutineWithActions> = emptyList()
+        override suspend fun getAllRoutines(): List<RoutineEntity> = routinesWithActions.map { it.routine }
+        override suspend fun getAllRoutinesWithActions(): List<RoutineWithActions> = routinesWithActions.toList()
         override suspend fun deleteAllSubActions() {}
         override suspend fun deleteAllActions() {}
         override suspend fun deleteAllRoutines() {}
@@ -322,5 +324,51 @@ class CustomActionSyncTest {
         val waterRows = customDao.items.filter { it.sourceBuiltInId == "water" }
         assertEquals(1, waterRows.size)
         assertTrue(waterRows.first().isDeleted)
+    }
+
+    @Test
+    fun activeHabitKeysReflectsLibraryAndRoutineAdditionsAndRemovals() = runTest {
+        val routineDao = FakeRoutineDao().apply {
+            routinesWithActions.add(
+                RoutineWithActions(
+                    routine = RoutineEntity(id = 1L, name = "Matin doux", emoji = "☀️"),
+                    actionsWithSubActions = listOf(
+                        RoutineActionWithSubActions(
+                            action = RoutineActionEntity(id = 10L, routineId = 1L, title = "Marche sur tapis", emoji = "🚶", durationSeconds = 900),
+                            subActions = listOf(
+                                RoutineSubActionEntity(id = 100L, actionId = 10L, title = "Podcast inspirant", emoji = "🎧"),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        }
+        val customDao = FakeCustomActionDao()
+        val repo = RoutineRepository(routineDao, customDao, FakeCompletionDao())
+
+        repo.saveCustomActionToCatalog("Lire quelques pages", "📖", 600, "", ActionCategory.ESPRIT)
+        val builtIn = CustomActionEntity(
+            id = 0L,
+            title = "Faire son lit",
+            emoji = "🛏️",
+            defaultDurationSeconds = 120,
+            category = ActionCategory.MAISON.name,
+            sourceBuiltInId = "make_bed",
+            isDeleted = false,
+        )
+        val builtInId = customDao.insert(builtIn)
+
+        val keysBefore = repo.getActiveHabitKeys()
+        assertEquals(
+            setOf("marche sur tapis", "podcast inspirant", "lire quelques pages", "faire son lit"),
+            keysBefore,
+        )
+
+        // Soft-delete built-in from library and remove routine
+        repo.deleteCustomActionFromCatalog(builtIn.copy(id = builtInId))
+        routineDao.routinesWithActions.clear()
+
+        val keysAfter = repo.getActiveHabitKeys()
+        assertEquals(setOf("lire quelques pages"), keysAfter)
     }
 }

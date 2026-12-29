@@ -176,6 +176,24 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun retainOnlyPriorityHabits(allowedKeys: Set<String>) {
+        val normalizedAllowed = allowedKeys
+            .map(::normalizeHabitKey)
+            .filter { it.isNotEmpty() }
+            .toSet()
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PRIORITY_HABITS]
+                ?.map(::normalizeHabitKey)
+                ?.filter { it.isNotEmpty() }
+                ?.toSet()
+                ?: return@edit
+            val retained = current.intersect(normalizedAllowed)
+            if (retained.size != current.size) {
+                prefs[Keys.PRIORITY_HABITS] = retained
+            }
+        }
+    }
+
     suspend fun dismissDurationSuggestion(suggestion: DurationSuggestion) {
         val normalizedTitle = DurationSuggestionAnalyzer.normalizeTitle(suggestion.actionTitle)
         if (suggestion.routineId <= 0L || normalizedTitle.isEmpty()) return

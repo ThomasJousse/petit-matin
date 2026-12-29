@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.Tune
@@ -38,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -66,8 +68,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.Normalizer
 import kotlin.math.roundToInt
 import com.petitmatin.app.data.local.CompletionLogWithSteps
+import com.petitmatin.app.data.local.CustomActionEntity
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.history.ActionHabitInsight
 import com.petitmatin.app.history.ChartPeriod
@@ -86,6 +90,7 @@ private enum class HabitsViewTab(val label: String) {
 fun HabitsScreen(
     allLogs: List<CompletionLogWithSteps>,
     routines: List<RoutineWithActions>,
+    libraryActions: List<CustomActionEntity>,
     priorityHabits: Set<String>,
     onTogglePriorityHabit: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -122,6 +127,16 @@ fun HabitsScreen(
         extractRoutineCandidates(routines)
     }
 
+    val allLibraryCandidates = remember(libraryActions) {
+        libraryActions.map { item ->
+            HabitCandidate(
+                title = item.title,
+                emoji = item.emoji,
+                plannedSeconds = item.defaultDurationSeconds,
+            )
+        }
+    }
+
     val filteredRoutineCandidates = remember(routines, selectedRoutineFilter) {
         val matchingRoutines = if (selectedRoutineFilter == null) {
             routines
@@ -129,6 +144,10 @@ fun HabitsScreen(
             routines.filter { it.routine.name == selectedRoutineFilter }
         }
         extractRoutineCandidates(matchingRoutines)
+    }
+
+    val libraryCandidatesForFilter = remember(allLibraryCandidates, selectedRoutineFilter) {
+        if (selectedRoutineFilter == null) allLibraryCandidates else emptyList()
     }
 
     val allHabitInsights = remember(allLogs) {
@@ -139,24 +158,54 @@ fun HabitsScreen(
         HabitAnalyticsCalculator.computeHabitInsights(filteredLogs)
     }
 
-    val selectableHabits = remember(allHabitInsights, allRoutineCandidates) {
-        HabitAnalyticsCalculator.collectSelectableHabits(allHabitInsights, allRoutineCandidates)
+    val selectableHabits = remember(allRoutineCandidates, allLibraryCandidates) {
+        HabitAnalyticsCalculator.collectSelectableHabits(
+            routineCandidates = allRoutineCandidates,
+            libraryCandidates = allLibraryCandidates,
+        )
     }
 
-    val priorityInsights = remember(habitInsights, normalizedPriorities, filteredRoutineCandidates) {
+    val allPriorityInsights = remember(
+        allHabitInsights,
+        normalizedPriorities,
+        allRoutineCandidates,
+        allLibraryCandidates,
+    ) {
         HabitAnalyticsCalculator.buildDisplayedInsights(
-            insights = habitInsights,
+            insights = allHabitInsights,
             priorityTitles = normalizedPriorities,
-            routineCandidates = filteredRoutineCandidates,
+            routineCandidates = allRoutineCandidates,
+            libraryCandidates = allLibraryCandidates,
             onlyPriorities = true,
         )
     }
 
-    val allOrderedInsights = remember(habitInsights, normalizedPriorities, filteredRoutineCandidates) {
+    val priorityInsights = remember(
+        habitInsights,
+        normalizedPriorities,
+        filteredRoutineCandidates,
+        libraryCandidatesForFilter,
+    ) {
         HabitAnalyticsCalculator.buildDisplayedInsights(
             insights = habitInsights,
             priorityTitles = normalizedPriorities,
             routineCandidates = filteredRoutineCandidates,
+            libraryCandidates = libraryCandidatesForFilter,
+            onlyPriorities = true,
+        )
+    }
+
+    val allOrderedInsights = remember(
+        habitInsights,
+        normalizedPriorities,
+        filteredRoutineCandidates,
+        libraryCandidatesForFilter,
+    ) {
+        HabitAnalyticsCalculator.buildDisplayedInsights(
+            insights = habitInsights,
+            priorityTitles = normalizedPriorities,
+            routineCandidates = filteredRoutineCandidates,
+            libraryCandidates = libraryCandidatesForFilter,
             onlyPriorities = false,
             onlySkipped = false,
         )
@@ -210,9 +259,7 @@ fun HabitsScreen(
         }
     }
 
-    val activePriorityCount = remember(selectableHabits, normalizedPriorities) {
-        selectableHabits.count { HabitAnalyticsCalculator.normalizeTitle(it.title) in normalizedPriorities }
-    }
+    val activePriorityCount = allPriorityInsights.size
 
     val anchoredCount = remember(habitInsights) {
         habitInsights.count { it.stage == HabitStage.ANCHORED || it.stage == HabitStage.NATURAL }
@@ -657,7 +704,7 @@ private fun EmptyPrioritiesCard(
                 }
             } else {
                 Text(
-                    text = "Ajoute des actions dans une routine pour pouvoir les épingler ici 🌱",
+                    text = "Ajoute des actions dans ta bibliothèque ou une routine pour pouvoir les épingler ici 🌱",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -674,6 +721,24 @@ private fun PriorityHabitPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    var searchQuery by remember { mutableStateOf("") }
+
+    val selectedCount = remember(selectableHabits, normalizedPriorities) {
+        selectableHabits.count {
+            HabitAnalyticsCalculator.normalizeTitle(it.title) in normalizedPriorities
+        }
+    }
+
+    val filteredHabits = remember(selectableHabits, searchQuery) {
+        val normalizedQuery = normalizeForSearch(searchQuery)
+        if (normalizedQuery.isEmpty()) {
+            selectableHabits
+        } else {
+            selectableHabits.filter { candidate ->
+                normalizeForSearch(candidate.title).contains(normalizedQuery)
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -681,7 +746,14 @@ private fun PriorityHabitPickerDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Touche une habitude pour l'épingler dans ton onglet Priorités et en haut de ta liste.",
+                    text = when {
+                        selectableHabits.isEmpty() ->
+                            "Touche une habitude pour l'épingler dans ton onglet Priorités et en haut de ta liste."
+                        selectedCount == 0 ->
+                            "${selectableHabits.size} habitude${if (selectableHabits.size > 1) "s" else ""} — touche pour épingler dans tes priorités."
+                        else ->
+                            "$selectedCount sélectionnée${if (selectedCount > 1) "s" else ""} sur ${selectableHabits.size} habitude${if (selectableHabits.size > 1) "s" else ""}."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -692,59 +764,84 @@ private fun PriorityHabitPickerDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 340.dp),
-                    ) {
-                        items(
-                            items = selectableHabits,
-                            key = { HabitAnalyticsCalculator.normalizeTitle(it.title) },
-                        ) { candidate ->
-                            val isSelected =
-                                HabitAnalyticsCalculator.normalizeTitle(candidate.title) in normalizedPriorities
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onTogglePriority(candidate.title)
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = candidate.emoji,
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = candidate.title,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(
-                                    imageVector = if (isSelected) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                                    contentDescription = if (isSelected) {
-                                        "Retirer ${candidate.title} des priorités"
-                                    } else {
-                                        "Suivre ${candidate.title} en priorité"
-                                    },
-                                    tint = if (isSelected) {
-                                        MaterialTheme.colorScheme.tertiary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = { Text("Rechercher une habitude…") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Effacer")
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    if (filteredHabits.isEmpty()) {
+                        Text(
+                            text = "Aucune habitude ne correspond à ta recherche.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp),
+                        ) {
+                            items(
+                                items = filteredHabits,
+                                key = { HabitAnalyticsCalculator.normalizeTitle(it.title) },
+                            ) { candidate ->
+                                val isSelected =
+                                    HabitAnalyticsCalculator.normalizeTitle(candidate.title) in normalizedPriorities
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onTogglePriority(candidate.title)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = candidate.emoji,
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = candidate.title,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = if (isSelected) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                        contentDescription = if (isSelected) {
+                                            "Retirer ${candidate.title} des priorités"
+                                        } else {
+                                            "Suivre ${candidate.title} en priorité"
+                                        },
+                                        tint = if (isSelected) {
+                                            MaterialTheme.colorScheme.tertiary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
                                 )
                             }
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            )
                         }
                     }
                 }
@@ -756,6 +853,15 @@ private fun PriorityHabitPickerDialog(
             }
         },
     )
+}
+
+private val COMBINING_DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
+
+private fun normalizeForSearch(text: String): String {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return ""
+    val decomposed = Normalizer.normalize(trimmed, Normalizer.Form.NFD)
+    return COMBINING_DIACRITICS_REGEX.replace(decomposed, "").lowercase()
 }
 
 @Composable

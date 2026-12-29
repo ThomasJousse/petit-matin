@@ -91,21 +91,21 @@ object HabitAnalyticsCalculator {
     fun normalizeTitle(title: String): String = title.trim().lowercase()
 
     fun collectSelectableHabits(
-        insights: List<ActionHabitInsight>,
         routineCandidates: List<HabitCandidate>,
+        libraryCandidates: List<HabitCandidate> = emptyList(),
     ): List<HabitCandidate> {
         val byKey = LinkedHashMap<String, HabitCandidate>()
-        insights.forEach { insight ->
-            val key = normalizeTitle(insight.title)
+        routineCandidates.forEach { candidate ->
+            val key = normalizeTitle(candidate.title)
             if (key.isNotEmpty() && key !in byKey) {
                 byKey[key] = HabitCandidate(
-                    title = insight.title.trim(),
-                    emoji = insight.emoji.ifEmpty { "✨" },
-                    plannedSeconds = insight.averageActualSeconds,
+                    title = candidate.title.trim(),
+                    emoji = candidate.emoji.ifEmpty { "✨" },
+                    plannedSeconds = candidate.plannedSeconds,
                 )
             }
         }
-        routineCandidates.forEach { candidate ->
+        libraryCandidates.forEach { candidate ->
             val key = normalizeTitle(candidate.title)
             if (key.isNotEmpty() && key !in byKey) {
                 byKey[key] = HabitCandidate(
@@ -125,6 +125,7 @@ object HabitAnalyticsCalculator {
         insights: List<ActionHabitInsight>,
         priorityTitles: Set<String>,
         routineCandidates: List<HabitCandidate> = emptyList(),
+        libraryCandidates: List<HabitCandidate> = emptyList(),
         onlyPriorities: Boolean = false,
         onlySkipped: Boolean = false,
     ): List<ActionHabitInsight> {
@@ -141,9 +142,9 @@ object HabitAnalyticsCalculator {
             }
         }
 
-        // Include pinned habits coming from routines even before their first recorded completion
+        // Include pinned habits coming from routines or the action library even before their first recorded completion
         if (normalizedPriorities.isNotEmpty()) {
-            routineCandidates.forEach { candidate ->
+            (routineCandidates + libraryCandidates).forEach { candidate ->
                 val key = normalizeTitle(candidate.title)
                 if (key in normalizedPriorities && key !in byKey) {
                     byKey[key] = ActionHabitInsight(

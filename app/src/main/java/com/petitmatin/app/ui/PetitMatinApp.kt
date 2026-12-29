@@ -283,6 +283,11 @@ fun PetitMatinApp(
             }
         }
 
+        val pruneRemovedPriorityHabits: suspend () -> Unit = {
+            val activeKeys = app.routineRepository.getActiveHabitKeys()
+            app.preferencesRepository.retainOnlyPriorityHabits(activeKeys)
+        }
+
         val setRemindersPaused: (Boolean) -> Unit = { paused ->
             scope.launch {
                 app.preferencesRepository.setRemindersPaused(paused)
@@ -485,6 +490,7 @@ fun PetitMatinApp(
                     HabitsScreen(
                         allLogs = allLogs,
                         routines = routines,
+                        libraryActions = customActions,
                         priorityHabits = prefs.priorityHabits,
                         onTogglePriorityHabit = { title ->
                             scope.launch { app.preferencesRepository.togglePriorityHabit(title) }
@@ -580,6 +586,7 @@ fun PetitMatinApp(
                         onDeleteAction = { item ->
                             scope.launch {
                                 app.routineRepository.deleteCustomActionFromCatalog(item)
+                                pruneRemovedPriorityHabits()
                             }
                         },
                     )
@@ -633,6 +640,7 @@ fun PetitMatinApp(
                             scope.launch {
                                 app.reminderScheduler.cancelForRoutine(routine.id)
                                 app.routineRepository.deleteRoutine(routine)
+                                pruneRemovedPriorityHabits()
                                 navController.popBackStack()
                             }
                         },
@@ -676,16 +684,23 @@ fun PetitMatinApp(
                         onDeleteCustomActionFromCatalog = { action ->
                             scope.launch {
                                 app.routineRepository.deleteCustomActionFromCatalog(action)
+                                pruneRemovedPriorityHabits()
                             }
                         },
                         onUpdateAction = { updated ->
                             scope.launch { app.routineRepository.updateAction(updated) }
                         },
                         onUpdateActionWithSubActions = { updated, subActions ->
-                            scope.launch { app.routineRepository.updateActionWithSubActions(updated, subActions) }
+                            scope.launch {
+                                app.routineRepository.updateActionWithSubActions(updated, subActions)
+                                pruneRemovedPriorityHabits()
+                            }
                         },
                         onDeleteAction = { action ->
-                            scope.launch { app.routineRepository.deleteAction(action) }
+                            scope.launch {
+                                app.routineRepository.deleteAction(action)
+                                pruneRemovedPriorityHabits()
+                            }
                         },
                         onReorderActions = { reordered ->
                             scope.launch { app.routineRepository.reorderActions(reordered) }

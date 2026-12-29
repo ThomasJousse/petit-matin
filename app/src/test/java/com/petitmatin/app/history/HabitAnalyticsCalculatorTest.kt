@@ -191,11 +191,94 @@ class HabitAnalyticsCalculatorTest {
         assertEquals(0, emptyPriorityChart.totalCompleted)
         assertEquals(0, emptyPriorityChart.totalSkipped)
 
-        // Selectable list deduplicates history + routine candidates case-insensitively
-        val selectable = HabitAnalyticsCalculator.collectSelectableHabits(insights, routineCandidates)
+        // Selectable list deduplicates routine + library candidates case-insensitively
+        val libraryCandidates = listOf(
+            HabitCandidate("Boire un verre d'eau", "💧", 60),
+            HabitCandidate("Se brosser les dents", "🪥", 120),
+            HabitCandidate("Lire quelques pages", "📖", 600),
+        )
+        val selectable = HabitAnalyticsCalculator.collectSelectableHabits(
+            routineCandidates = routineCandidates,
+            libraryCandidates = libraryCandidates,
+        )
         assertEquals(
-            listOf("Boire un verre d'eau", "Étirements doux", "Leçon de langue", "Se brosser les dents"),
+            listOf("Boire un verre d'eau", "Étirements doux", "Leçon de langue", "Lire quelques pages", "Se brosser les dents"),
             selectable.map { it.title },
         )
+    }
+
+    @Test
+    fun selectableHabitsIncludeFullLibraryAndUpdateOnAdditionsAndRemovals() {
+        val routineCandidates = listOf(
+            HabitCandidate("Boire un grand verre d'eau", "💧", 60),
+            HabitCandidate("Routine perso uniquement", "🌿", 300),
+        )
+        val libraryCandidates = listOf(
+            HabitCandidate("boire un grand verre d'eau", "💧", 60),
+            HabitCandidate("Lire quelques pages", "📖", 600),
+            HabitCandidate("Petite marche", "👟", 900),
+        )
+
+        val initial = HabitAnalyticsCalculator.collectSelectableHabits(
+            routineCandidates = routineCandidates,
+            libraryCandidates = libraryCandidates,
+        )
+        assertEquals(
+            listOf(
+                "Boire un grand verre d'eau",
+                "Lire quelques pages",
+                "Petite marche",
+                "Routine perso uniquement",
+            ),
+            initial.map { it.title },
+        )
+
+        // Adding a new habit to the library adds it immediately
+        val afterAddition = HabitAnalyticsCalculator.collectSelectableHabits(
+            routineCandidates = routineCandidates,
+            libraryCandidates = libraryCandidates + HabitCandidate("Méditation", "🧘", 300),
+        )
+        assertTrue(afterAddition.any { it.title == "Méditation" })
+        assertEquals(5, afterAddition.size)
+
+        // Removing a habit from library & routines removes it immediately (no ghost history entries)
+        val afterRemoval = HabitAnalyticsCalculator.collectSelectableHabits(
+            routineCandidates = routineCandidates.filterNot { it.title == "Routine perso uniquement" },
+            libraryCandidates = libraryCandidates.filterNot { it.title == "Petite marche" },
+        )
+        assertEquals(
+            listOf("Boire un grand verre d'eau", "Lire quelques pages"),
+            afterRemoval.map { it.title },
+        )
+    }
+
+    @Test
+    fun pinnedLibraryHabitAppearsUnfilteredAndHidesUnderSpecificRoutineFilter() {
+        val libraryCandidates = listOf(
+            HabitCandidate("Lire quelques pages", "📖", 600),
+        )
+        val priorities = setOf("lire quelques pages")
+
+        val unfiltered = HabitAnalyticsCalculator.buildDisplayedInsights(
+            insights = emptyList(),
+            priorityTitles = priorities,
+            routineCandidates = emptyList(),
+            libraryCandidates = libraryCandidates,
+            onlyPriorities = true,
+        )
+        assertEquals(1, unfiltered.size)
+        assertEquals("Lire quelques pages", unfiltered.first().title)
+        assertEquals(0, unfiltered.first().strengthPercent)
+        assertEquals(HabitStage.SEED, unfiltered.first().stage)
+
+        // When filtering by a specific routine that doesn't include this library habit
+        val filteredByRoutine = HabitAnalyticsCalculator.buildDisplayedInsights(
+            insights = emptyList(),
+            priorityTitles = priorities,
+            routineCandidates = emptyList(),
+            libraryCandidates = emptyList(),
+            onlyPriorities = true,
+        )
+        assertTrue(filteredByRoutine.isEmpty())
     }
 }

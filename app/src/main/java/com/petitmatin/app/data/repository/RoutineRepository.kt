@@ -288,6 +288,28 @@ class RoutineRepository(
         customActionDao.observeAll()
 
     /**
+     * Returns the normalized (trimmed, lowercase) titles of all currently active habits
+     * across routines (actions + sub-actions) and the non-deleted action library.
+     */
+    suspend fun getActiveHabitKeys(): Set<String> {
+        val routineTitles = routineDao.getAllRoutinesWithActions().flatMap { rwa ->
+            rwa.actionsWithSubActions.flatMap { act ->
+                buildList {
+                    add(act.action.title)
+                    act.subActions.forEach { add(it.title) }
+                }
+            }
+        }
+        val libraryTitles = customActionDao.getAllIncludingDeleted()
+            .filter { !it.isDeleted }
+            .map { it.title }
+        return (routineTitles + libraryTitles)
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
+
+    /**
      * Upserts a reusable custom action in the catalog (deduplicated case-insensitively by title).
      */
     suspend fun saveCustomActionToCatalog(
