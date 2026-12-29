@@ -96,6 +96,8 @@ import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.ActionCategory
+import com.petitmatin.app.history.DurationSuggestion
+import com.petitmatin.app.ui.components.DurationSuggestionsCard
 import com.petitmatin.app.ui.components.EmojiPickerDialog
 import com.petitmatin.app.ui.components.EmojiPickerField
 import com.petitmatin.app.util.TimeFormatters
@@ -105,6 +107,7 @@ import com.petitmatin.app.util.TimeFormatters
 fun RoutineEditorScreen(
     routineWithActions: RoutineWithActions?,
     customActions: List<CustomActionEntity>,
+    durationSuggestions: List<DurationSuggestion>,
     canDeleteRoutine: Boolean,
     onBack: () -> Unit,
     onUpdateRoutine: (RoutineEntity) -> Unit,
@@ -119,6 +122,8 @@ fun RoutineEditorScreen(
     onUpdateActionWithSubActions: (RoutineActionEntity, List<Pair<String, String>>) -> Unit,
     onDeleteAction: (RoutineActionEntity) -> Unit,
     onReorderActions: (List<RoutineActionEntity>) -> Unit,
+    onApplyDurationSuggestion: (DurationSuggestion) -> Unit,
+    onDismissDurationSuggestion: (DurationSuggestion) -> Unit,
     onRequestNotificationPermission: () -> Unit,
 ) {
     if (routineWithActions == null) {
@@ -324,6 +329,17 @@ fun RoutineEditorScreen(
                         }
                     },
                 )
+            }
+
+            // Smart duration suggestions (gentle & non-intrusive)
+            if (durationSuggestions.isNotEmpty()) {
+                item(key = "duration_suggestions") {
+                    DurationSuggestionsCard(
+                        suggestions = durationSuggestions,
+                        onApplySuggestion = onApplyDurationSuggestion,
+                        onDismissSuggestion = onDismissDurationSuggestion,
+                    )
+                }
             }
 
             // Actions list header

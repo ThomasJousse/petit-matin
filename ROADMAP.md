@@ -16,9 +16,9 @@
 - [x] Afficher l'humeur et la note sur les sessions dans l'Historique avec possibilité de les ajouter ou modifier a posteriori.
 
 ## Lot 4 — Ajustement malin des durées réelles
-- [ ] Créer la logique métier pure (testée unitairement) qui analyse l'historique récent d'une routine pour détecter les étapes non sautées dont la durée réelle diffère régulièrement de la durée prévue et calculer une durée suggérée arrondie.
-- [ ] Afficher une suggestion douce et non intrusive (dans l'éditeur de routine et/ou le bilan de fin) permettant d'appliquer la nouvelle durée en 1 tap ou d'ignorer la suggestion.
-- [ ] Mémoriser les suggestions ignorées pour ne pas redemander tant que les habitudes ne changent pas significativement.
+- [x] Créer la logique métier pure (testée unitairement) qui analyse l'historique récent d'une routine pour détecter les étapes non sautées dont la durée réelle diffère régulièrement de la durée prévue et calculer une durée suggérée arrondie.
+- [x] Afficher une suggestion douce et non intrusive (dans l'éditeur de routine et/ou le bilan de fin) permettant d'appliquer la nouvelle durée en 1 tap ou d'ignorer la suggestion.
+- [x] Mémoriser les suggestions ignorées pour ne pas redemander tant que les habitudes ne changent pas significativement.
 
 ## Lot 5 — Rappels plus souples : snooze et mode vacances
 - [ ] Ajouter une action « Dans 15 min » directement sur la notification de rappel pour programmer un report ponctuel sans modifier l'horaire habituel de la routine (avec tests unitaires).

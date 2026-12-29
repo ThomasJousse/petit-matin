@@ -48,6 +48,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.petitmatin.app.PetitMatinApplication
 import com.petitmatin.app.data.preferences.UserPreferences
+import com.petitmatin.app.history.DurationSuggestion
+import com.petitmatin.app.history.DurationSuggestionAnalyzer
 import com.petitmatin.app.timer.StepStatus
 import com.petitmatin.app.ui.components.UpdatePromptDialog
 import com.petitmatin.app.ui.screens.ActionLibraryScreen
@@ -62,6 +64,7 @@ import com.petitmatin.app.ui.theme.PetitMatinTheme
 import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
 import com.petitmatin.app.util.SunTimesCalculator
+import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -239,6 +242,32 @@ fun PetitMatinApp(
                 .filter { it.log.completedDate == todayKey }
                 .map { it.log.routineId }
                 .toSet()
+        }
+
+        val applyDurationSuggestion: (DurationSuggestion) -> Unit = { suggestion ->
+            val targetRoutine = routines.firstOrNull { it.routine.id == suggestion.routineId }
+            val targetAction = targetRoutine?.sortedActions?.firstOrNull { it.id == suggestion.actionId }
+            if (targetAction != null) {
+                scope.launch {
+                    app.routineRepository.updateAction(
+                        targetAction.copy(durationSeconds = suggestion.suggestedDurationSeconds),
+                    )
+                    app.preferencesRepository.clearDismissedDurationSuggestion(
+                        routineId = suggestion.routineId,
+                        actionTitle = suggestion.actionTitle,
+                    )
+                    val formatted = TimeFormatters.formatDurationShort(suggestion.suggestedDurationSeconds)
+                    snackbarHostState.showSnackbar(
+                        "${suggestion.actionEmoji} ${suggestion.actionTitle} ajustée à $formatted ✨",
+                    )
+                }
+            }
+        }
+
+        val dismissDurationSuggestion: (DurationSuggestion) -> Unit = { suggestion ->
+            scope.launch {
+                app.preferencesRepository.dismissDurationSuggestion(suggestion)
+            }
         }
 
         Scaffold(
@@ -505,6 +534,7 @@ fun PetitMatinApp(
                                     newCategory = category,
                                 )
                                 app.preferencesRepository.renamePriorityHabit(original.title, title)
+                                app.preferencesRepository.renameDismissedDurationSuggestion(original.title, title)
                             }
                         },
                         onDeleteAction = { item ->
@@ -524,10 +554,24 @@ fun PetitMatinApp(
                     val initialRoutine = remember(routineId) { routines.firstOrNull { it.routine.id == routineId } }
                     val routineWithActions by routineFlow
                         .collectAsStateWithLifecycle(initialValue = initialRoutine)
+                    val editorDurationSuggestions = remember(
+                        routineWithActions,
+                        allLogs,
+                        prefs.dismissedDurationSuggestions,
+                    ) {
+                        routineWithActions?.let { rwa ->
+                            DurationSuggestionAnalyzer.analyzeRoutine(
+                                routineWithActions = rwa,
+                                allLogs = allLogs,
+                                dismissedSuggestions = prefs.dismissedDurationSuggestions,
+                            )
+                        }.orEmpty()
+                    }
 
                     RoutineEditorScreen(
                         routineWithActions = routineWithActions,
                         customActions = customActions,
+                        durationSuggestions = editorDurationSuggestions,
                         canDeleteRoutine = routines.size > 1,
                         onBack = { navController.popBackStack() },
                         onUpdateRoutine = { updated ->
@@ -580,6 +624,7 @@ fun PetitMatinApp(
                                     newCategory = category,
                                 )
                                 app.preferencesRepository.renamePriorityHabit(original.title, title)
+                                app.preferencesRepository.renameDismissedDurationSuggestion(original.title, title)
                             }
                         },
                         onDeleteCustomActionFromCatalog = { action ->
@@ -599,14 +644,38 @@ fun PetitMatinApp(
                         onReorderActions = { reordered ->
                             scope.launch { app.routineRepository.reorderActions(reordered) }
                         },
+                        onApplyDurationSuggestion = applyDurationSuggestion,
+                        onDismissDurationSuggestion = dismissDurationSuggestion,
                         onRequestNotificationPermission = requestNotificationPermissionIfNeeded,
                     )
                 }
 
                 composable(Routes.PLAYER) {
+                    val completedRoutine = remember(routines, timerState.routineId, timerState.status) {
+                        if (timerState.status == StepStatus.COMPLETED) {
+                            routines.firstOrNull { it.routine.id == timerState.routineId }
+                        } else {
+                            null
+                        }
+                    }
+                    val playerDurationSuggestions = remember(
+                        completedRoutine,
+                        allLogs,
+                        prefs.dismissedDurationSuggestions,
+                    ) {
+                        completedRoutine?.let { rwa ->
+                            DurationSuggestionAnalyzer.analyzeRoutine(
+                                routineWithActions = rwa,
+                                allLogs = allLogs,
+                                dismissedSuggestions = prefs.dismissedDurationSuggestions,
+                            )
+                        }.orEmpty()
+                    }
+
                     RoutinePlayerScreen(
                         state = timerState,
                         keepScreenOn = prefs.keepScreenOn,
+                        durationSuggestions = playerDurationSuggestions,
                         onTogglePause = { app.timerController.togglePause() },
                         onAddOneMinute = { app.timerController.addOneMinute() },
                         onCompleteStep = { app.timerController.completeCurrentStep() },
@@ -619,6 +688,8 @@ fun PetitMatinApp(
                         onSaveCompletedCheckIn = { mood, note ->
                             app.timerController.saveCompletedCheckIn(mood, note)
                         },
+                        onApplyDurationSuggestion = applyDurationSuggestion,
+                        onDismissDurationSuggestion = dismissDurationSuggestion,
                         onDismissCompleted = { mood, note, saveCheckIn ->
                             app.timerController.dismissCompletedScreen(
                                 mood = mood,

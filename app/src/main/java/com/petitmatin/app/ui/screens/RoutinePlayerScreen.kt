@@ -53,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,9 +71,11 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.petitmatin.app.data.local.SessionMood
+import com.petitmatin.app.history.DurationSuggestion
 import com.petitmatin.app.timer.StepStatus
 import com.petitmatin.app.timer.TimerSessionState
 import com.petitmatin.app.ui.components.CoconMascot
+import com.petitmatin.app.ui.components.DurationSuggestionsCard
 import com.petitmatin.app.ui.components.SessionMoodSelector
 import com.petitmatin.app.ui.components.SessionNoteField
 import com.petitmatin.app.ui.components.SunMood
@@ -84,6 +87,7 @@ import kotlinx.coroutines.delay
 fun RoutinePlayerScreen(
     state: TimerSessionState,
     keepScreenOn: Boolean,
+    durationSuggestions: List<DurationSuggestion>,
     onTogglePause: () -> Unit,
     onAddOneMinute: () -> Unit,
     onCompleteStep: () -> Unit,
@@ -91,6 +95,8 @@ fun RoutinePlayerScreen(
     onToggleSubAction: (Long) -> Unit,
     onQuitRoutine: () -> Unit,
     onSaveCompletedCheckIn: (SessionMood?, String?) -> Unit,
+    onApplyDurationSuggestion: (DurationSuggestion) -> Unit,
+    onDismissDurationSuggestion: (DurationSuggestion) -> Unit,
     onDismissCompleted: (mood: SessionMood?, note: String?, saveCheckIn: Boolean) -> Unit,
     onBackToHomeKeepingRunning: () -> Unit,
 ) {
@@ -139,6 +145,7 @@ fun RoutinePlayerScreen(
                 state = state,
                 selectedMood = completedMood,
                 note = completedNote,
+                durationSuggestions = durationSuggestions,
                 onSelectMood = { mood ->
                     completedMood = mood
                     hasModifiedCheckIn = true
@@ -148,6 +155,8 @@ fun RoutinePlayerScreen(
                     completedNote = updated
                     hasModifiedCheckIn = true
                 },
+                onApplyDurationSuggestion = onApplyDurationSuggestion,
+                onDismissDurationSuggestion = onDismissDurationSuggestion,
                 onDone = {
                     onDismissCompleted(completedMood, completedNote, hasModifiedCheckIn)
                 },
@@ -589,10 +598,14 @@ private fun RoutineCompletedView(
     state: TimerSessionState,
     selectedMood: SessionMood?,
     note: String,
+    durationSuggestions: List<DurationSuggestion>,
     onSelectMood: (SessionMood?) -> Unit,
     onNoteChange: (String) -> Unit,
+    onApplyDurationSuggestion: (DurationSuggestion) -> Unit,
+    onDismissDurationSuggestion: (DurationSuggestion) -> Unit,
     onDone: () -> Unit,
 ) {
+    var appliedAdjustmentsCount by remember(state.routineId, state.status) { mutableIntStateOf(0) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -720,6 +733,35 @@ private fun RoutineCompletedView(
                 SessionNoteField(
                     note = note,
                     onNoteChange = onNoteChange,
+                )
+            }
+        }
+
+        if (durationSuggestions.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            DurationSuggestionsCard(
+                suggestions = durationSuggestions,
+                onApplySuggestion = { suggestion ->
+                    appliedAdjustmentsCount += 1
+                    onApplyDurationSuggestion(suggestion)
+                },
+                onDismissSuggestion = onDismissDurationSuggestion,
+            )
+        } else if (appliedAdjustmentsCount > 0) {
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+            ) {
+                Text(
+                    text = if (appliedAdjustmentsCount == 1) {
+                        "✓ Durée ajustée pour tes prochaines séances"
+                    } else {
+                        "✓ Durées ajustées pour tes prochaines séances"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }

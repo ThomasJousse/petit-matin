@@ -10,6 +10,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.petitmatin.app.backup.BackupPreferences
+import com.petitmatin.app.history.DismissedDurationSuggestion
+import com.petitmatin.app.history.DurationSuggestion
+import com.petitmatin.app.history.DurationSuggestionAnalyzer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -38,6 +41,8 @@ data class UserPreferences(
     val customActionsBackfilled: Boolean = false,
     /** Normalized (trimmed, lowercase) titles of habits pinned as priorities in the Habits dashboard. */
     val priorityHabits: Set<String> = emptySet(),
+    /** Dismissed smart duration suggestions so we don't nag until habits shift significantly. */
+    val dismissedDurationSuggestions: Set<DismissedDurationSuggestion> = emptySet(),
 )
 
 class UserPreferencesRepository(private val context: Context) {
@@ -51,6 +56,7 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_PROMPTED_UPDATE_TAG = stringPreferencesKey("last_prompted_update_tag")
         val CUSTOM_ACTIONS_BACKFILLED = booleanPreferencesKey("custom_actions_backfilled")
         val PRIORITY_HABITS = stringSetPreferencesKey("priority_habits")
+        val DISMISSED_DURATION_SUGGESTIONS = stringSetPreferencesKey("dismissed_duration_suggestions")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data.map { prefs ->
@@ -72,6 +78,9 @@ class UserPreferencesRepository(private val context: Context) {
                 ?.filter { it.isNotEmpty() }
                 ?.toSet()
                 ?: emptySet(),
+            dismissedDurationSuggestions = DurationSuggestionAnalyzer.decodeDismissedSuggestions(
+                prefs[Keys.DISMISSED_DURATION_SUGGESTIONS].orEmpty(),
+            ),
         )
     }
 
@@ -139,6 +148,62 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun dismissDurationSuggestion(suggestion: DurationSuggestion) {
+        val normalizedTitle = DurationSuggestionAnalyzer.normalizeTitle(suggestion.actionTitle)
+        if (suggestion.routineId <= 0L || normalizedTitle.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = DurationSuggestionAnalyzer.decodeDismissedSuggestions(
+                prefs[Keys.DISMISSED_DURATION_SUGGESTIONS].orEmpty(),
+            ).filterNot {
+                it.routineId == suggestion.routineId && it.normalizedActionTitle == normalizedTitle
+            }
+            val updated = current + DismissedDurationSuggestion(
+                routineId = suggestion.routineId,
+                normalizedActionTitle = normalizedTitle,
+                dismissedPlannedSeconds = suggestion.currentDurationSeconds,
+                dismissedSuggestedSeconds = suggestion.suggestedDurationSeconds,
+            )
+            prefs[Keys.DISMISSED_DURATION_SUGGESTIONS] =
+                DurationSuggestionAnalyzer.encodeDismissedSuggestions(updated)
+        }
+    }
+
+    suspend fun clearDismissedDurationSuggestion(routineId: Long, actionTitle: String) {
+        val normalizedTitle = DurationSuggestionAnalyzer.normalizeTitle(actionTitle)
+        if (routineId <= 0L || normalizedTitle.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val existingRaw = prefs[Keys.DISMISSED_DURATION_SUGGESTIONS] ?: return@edit
+            val current = DurationSuggestionAnalyzer.decodeDismissedSuggestions(existingRaw)
+            val updated = current.filterNot {
+                it.routineId == routineId && it.normalizedActionTitle == normalizedTitle
+            }
+            if (updated.size != current.size) {
+                prefs[Keys.DISMISSED_DURATION_SUGGESTIONS] =
+                    DurationSuggestionAnalyzer.encodeDismissedSuggestions(updated)
+            }
+        }
+    }
+
+    suspend fun renameDismissedDurationSuggestion(oldTitle: String, newTitle: String) {
+        val oldKey = DurationSuggestionAnalyzer.normalizeTitle(oldTitle)
+        val newKey = DurationSuggestionAnalyzer.normalizeTitle(newTitle)
+        if (oldKey.isEmpty() || newKey.isEmpty() || oldKey == newKey) return
+        context.dataStore.edit { prefs ->
+            val existingRaw = prefs[Keys.DISMISSED_DURATION_SUGGESTIONS] ?: return@edit
+            val current = DurationSuggestionAnalyzer.decodeDismissedSuggestions(existingRaw)
+            if (current.none { it.normalizedActionTitle == oldKey }) return@edit
+            val updated = current.map { entry ->
+                if (entry.normalizedActionTitle == oldKey) {
+                    entry.copy(normalizedActionTitle = newKey)
+                } else {
+                    entry
+                }
+            }
+            prefs[Keys.DISMISSED_DURATION_SUGGESTIONS] =
+                DurationSuggestionAnalyzer.encodeDismissedSuggestions(updated)
+        }
+    }
+
     suspend fun restoreFromBackup(
         backupPrefs: BackupPreferences,
         ensureOnboardingDone: Boolean = true,
@@ -160,6 +225,7 @@ class UserPreferencesRepository(private val context: Context) {
             prefs[Keys.THEME_MODE] = theme.name
             prefs[Keys.PRIORITY_HABITS] = normalizedPriorities
             prefs[Keys.CUSTOM_ACTIONS_BACKFILLED] = true
+            prefs.remove(Keys.DISMISSED_DURATION_SUGGESTIONS)
         }
     }
 
