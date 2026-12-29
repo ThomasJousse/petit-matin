@@ -52,6 +52,41 @@ class UpdatePromptPolicyTest {
     }
 
     @Test
+    fun quietCheckAlwaysRunsOnColdStartEvenWhenLastCheckWasRecent() {
+        val now = 10_000_000L
+        val fiveSecondsAgo = now - 5_000L
+        val twoMinMs = 2 * 60 * 1000L
+
+        assertTrue(
+            UpdatePromptPolicy.shouldRunQuietCheck(
+                state = UpdateState.Idle,
+                lastCheckMillis = fiveSecondsAgo,
+                nowMillis = now,
+                intervalMs = twoMinMs,
+                hasCheckedInCurrentSession = false,
+            ),
+        )
+        assertFalse(
+            UpdatePromptPolicy.shouldRunQuietCheck(
+                state = UpdateState.Idle,
+                lastCheckMillis = fiveSecondsAgo,
+                nowMillis = now,
+                intervalMs = twoMinMs,
+                hasCheckedInCurrentSession = true,
+            ),
+        )
+        assertFalse(
+            UpdatePromptPolicy.shouldRunQuietCheck(
+                state = UpdateState.Available(sampleUpdate),
+                lastCheckMillis = fiveSecondsAgo,
+                nowMillis = now,
+                intervalMs = twoMinMs,
+                hasCheckedInCurrentSession = false,
+            ),
+        )
+    }
+
+    @Test
     fun quietCheckDoesNotInterruptActiveUpdateOrDownloadError() {
         val now = 10_000_000L
         val oldCheck = 0L

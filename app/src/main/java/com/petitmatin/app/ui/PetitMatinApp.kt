@@ -174,6 +174,15 @@ fun PetitMatinApp(
             }
         }
 
+        LaunchedEffect(lifecycleOwner) {
+            while (true) {
+                delay(2 * 60 * 1000L)
+                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    app.appUpdateManager.checkQuietlyIfDue()
+                }
+            }
+        }
+
         LaunchedEffect(Unit) {
             app.routineRepository.ensureBuiltInLibrarySeeded()
             if (!prefs.customActionsBackfilled) {

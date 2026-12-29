@@ -7,6 +7,7 @@ object UpdatePromptPolicy {
         lastCheckMillis: Long,
         nowMillis: Long,
         intervalMs: Long,
+        hasCheckedInCurrentSession: Boolean = true,
     ): Boolean {
         val stateAllowsCheck = when (state) {
             UpdateState.Idle,
@@ -20,6 +21,7 @@ object UpdatePromptPolicy {
             -> false
         }
         if (!stateAllowsCheck) return false
+        if (!hasCheckedInCurrentSession) return true
         if (lastCheckMillis <= 0L || nowMillis < lastCheckMillis) return true
         return (nowMillis - lastCheckMillis) >= intervalMs
     }

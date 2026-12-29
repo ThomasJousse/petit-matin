@@ -34,13 +34,21 @@ class AppUpdateManager(
         private const val GITHUB_REPO = "petit-matin"
         private const val LATEST_RELEASE_API =
             "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
-        private const val AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000L // 30 minutes
+        private const val AUTO_CHECK_INTERVAL_MS = 2 * 60 * 1000L // 2 minutes (uses ETag 304)
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val READ_TIMEOUT_MS = 20_000
     }
 
+    private sealed interface ReleaseFetchResult {
+        data object NotModified : ReleaseFetchResult
+        data class Body(val jsonText: String, val etag: String?) : ReleaseFetchResult
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val quietCheckInFlight = AtomicBoolean(false)
+    private val hasCheckedInCurrentSession = AtomicBoolean(false)
+    @Volatile
+    private var lastUpToDateEtag: String? = null
 
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
@@ -66,11 +74,19 @@ class AppUpdateManager(
     }
 
     /**
-     * Quiet background check on app startup or resume (at most once every 30 min, silent on network failure).
+     * Quiet background check on app startup or resume (always once on cold start,
+     * then at most once every 2 min using ETag 304, silent on network failure).
      */
     fun checkQuietlyIfDue() {
         val currentState = _state.value
-        if (!UpdatePromptPolicy.shouldRunQuietCheck(currentState, lastCheckMillis = 0L, nowMillis = 1L, intervalMs = 0L)) {
+        if (!UpdatePromptPolicy.shouldRunQuietCheck(
+                state = currentState,
+                lastCheckMillis = 0L,
+                nowMillis = 1L,
+                intervalMs = 0L,
+                hasCheckedInCurrentSession = hasCheckedInCurrentSession.get(),
+            )
+        ) {
             return
         }
         if (!quietCheckInFlight.compareAndSet(false, true)) return
@@ -83,6 +99,7 @@ class AppUpdateManager(
                         lastCheckMillis = prefs.lastUpdateCheckMillis,
                         nowMillis = now,
                         intervalMs = AUTO_CHECK_INTERVAL_MS,
+                        hasCheckedInCurrentSession = hasCheckedInCurrentSession.get(),
                     )
                 ) {
                     return@launch
@@ -173,15 +190,30 @@ class AppUpdateManager(
         }
 
         try {
-            val jsonText = fetchLatestReleaseJson()
+            val ifNoneMatch = if (silent) lastUpToDateEtag else null
+            val fetchResult = fetchLatestReleaseJson(ifNoneMatch = ifNoneMatch)
+            hasCheckedInCurrentSession.set(true)
             preferencesRepository.setLastUpdateCheckMillis(System.currentTimeMillis())
 
-            val parsed = parseLatestRelease(jsonText)
-            if (parsed != null && VersionComparator.isNewerVersion(parsed.tagName, BuildConfig.VERSION_NAME)) {
-                _bannerDismissed.value = false
-                _state.value = UpdateState.Available(parsed)
-            } else if (!silent) {
-                _state.value = UpdateState.UpToDate
+            when (fetchResult) {
+                ReleaseFetchResult.NotModified -> {
+                    if (!silent) {
+                        _state.value = UpdateState.UpToDate
+                    }
+                }
+                is ReleaseFetchResult.Body -> {
+                    val parsed = parseLatestRelease(fetchResult.jsonText)
+                    if (parsed != null && VersionComparator.isNewerVersion(parsed.tagName, BuildConfig.VERSION_NAME)) {
+                        lastUpToDateEtag = null
+                        _bannerDismissed.value = false
+                        _state.value = UpdateState.Available(parsed)
+                    } else {
+                        lastUpToDateEtag = fetchResult.etag
+                        if (!silent) {
+                            _state.value = UpdateState.UpToDate
+                        }
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Update check failed (silent=$silent)", e)
@@ -193,20 +225,30 @@ class AppUpdateManager(
         }
     }
 
-    private fun fetchLatestReleaseJson(): String {
+    private fun fetchLatestReleaseJson(ifNoneMatch: String?): ReleaseFetchResult {
         val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
+            useCaches = false
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("Cache-Control", "no-cache")
             setRequestProperty("User-Agent", "PetitMatin-Android/${BuildConfig.VERSION_NAME}")
+            if (!ifNoneMatch.isNullOrBlank()) {
+                setRequestProperty("If-None-Match", ifNoneMatch)
+            }
         }
         try {
             val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
+                return ReleaseFetchResult.NotModified
+            }
             if (code !in 200..299) {
                 throw IllegalStateException("HTTP $code")
             }
-            return conn.inputStream.bufferedReader().use { it.readText() }
+            val etag = conn.getHeaderField("ETag")?.takeIf { it.isNotBlank() }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            return ReleaseFetchResult.Body(jsonText = body, etag = etag)
         } finally {
             conn.disconnect()
         }
