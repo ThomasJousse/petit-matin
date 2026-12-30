@@ -23,6 +23,7 @@ import com.petitmatin.app.data.model.ActionCatalog
 import com.petitmatin.app.data.model.ActionCategory
 import com.petitmatin.app.data.model.CatalogAction
 import com.petitmatin.app.timer.StepOutcome
+import com.petitmatin.app.util.SessionDatePolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -698,8 +699,9 @@ class RoutineRepository(
         today: LocalDate = LocalDate.now(),
         nowMillis: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
+        preserveActualTimestamp: Boolean = false,
     ): Long? {
-        if (date.isAfter(today)) return null
+        if (!SessionDatePolicy.isValidCompletionDate(date, today)) return null
 
         val enabledActions = routineWithActions.enabledActionsWithSubActions
         if (enabledActions.isEmpty()) return null
@@ -746,7 +748,7 @@ class RoutineRepository(
         }
 
         val routine = routineWithActions.routine
-        val completedAtMillis = if (date == today) {
+        val completedAtMillis = if (date == today || preserveActualTimestamp) {
             nowMillis
         } else {
             val fallbackTime = if (routine.reminderEnabled) {
@@ -791,6 +793,20 @@ class RoutineRepository(
             mood = mood?.name,
             note = SessionMood.sanitizeNote(note),
         )
+    }
+
+    suspend fun updateCompletionDate(
+        logId: Long,
+        newDate: LocalDate,
+        today: LocalDate = LocalDate.now(),
+    ): Boolean {
+        if (logId <= 0L) return false
+        if (!SessionDatePolicy.isValidCompletionDate(newDate, today)) return false
+        completionDao.updateLogDate(
+            logId = logId,
+            completedDate = newDate.format(DateTimeFormatter.ISO_LOCAL_DATE),
+        )
+        return true
     }
 
     suspend fun toggleHistoryStepSkipped(step: CompletionStepLogEntity) {

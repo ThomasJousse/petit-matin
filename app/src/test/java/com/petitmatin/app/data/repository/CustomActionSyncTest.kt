@@ -142,6 +142,10 @@ class CustomActionSyncTest {
             val idx = logs.indexOfFirst { it.id == logId }
             if (idx >= 0) logs[idx] = logs[idx].copy(mood = mood, note = note)
         }
+        override suspend fun updateLogDate(logId: Long, completedDate: String) {
+            val idx = logs.indexOfFirst { it.id == logId }
+            if (idx >= 0) logs[idx] = logs[idx].copy(completedDate = completedDate)
+        }
         override suspend fun deleteLogById(logId: Long) {
             logs.removeAll { it.id == logId }
             stepLogs.removeAll { it.completionLogId == logId }

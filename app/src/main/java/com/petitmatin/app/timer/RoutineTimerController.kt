@@ -9,6 +9,7 @@ import com.petitmatin.app.data.local.SessionMood
 import com.petitmatin.app.data.preferences.ChimeSound
 import com.petitmatin.app.data.preferences.UserPreferencesRepository
 import com.petitmatin.app.data.repository.RoutineRepository
+import com.petitmatin.app.util.SessionDatePolicy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 private const val TIMER_CONTROLLER_TAG = "RoutineTimerController"
 
@@ -117,6 +120,34 @@ class RoutineTimerController(
         persistCheckIn(deferred, mood, note)
     }
 
+    fun updateCompletedDate(newDate: LocalDate) {
+        val deferred = synchronized(stateLock) {
+            val current = _state.value
+            val calendarDate = current.completedCalendarDate ?: LocalDate.now()
+            if (current.status != StepStatus.COMPLETED || !SessionDatePolicy.isValidCompletionDate(newDate, calendarDate)) {
+                return
+            }
+            if (current.completedDate == newDate) return
+            _state.value = current.copy(completedDate = newDate)
+            completionLogIdDeferred
+        } ?: return
+
+        scope.launch {
+            checkInMutex.withLock {
+                try {
+                    val logId = deferred.await()
+                    routineRepository.updateCompletionDate(
+                        logId = logId,
+                        newDate = newDate,
+                        today = LocalDate.now(),
+                    )
+                } catch (e: Exception) {
+                    Log.e(TIMER_CONTROLLER_TAG, "Failed to update completion date", e)
+                }
+            }
+        }
+    }
+
     fun dismissCompletedScreen(
         mood: SessionMood? = null,
         note: String? = null,
@@ -195,9 +226,21 @@ class RoutineTimerController(
 
     private fun onRoutineCompleted(completedState: TimerSessionState) {
         stopService()
+        val now = LocalDateTime.now()
+        val calendarDate = now.toLocalDate()
+        val isLateNight = SessionDatePolicy.isLateNightWindow(now.toLocalTime())
+        val effectiveDate = SessionDatePolicy.defaultCompletionDate(completedState.routineMoment, now)
+
         val deferred = CompletableDeferred<Long>()
         synchronized(stateLock) {
             completionLogIdDeferred = deferred
+            if (_state.value.status == StepStatus.COMPLETED) {
+                _state.value = _state.value.copy(
+                    completedDate = effectiveDate,
+                    completedCalendarDate = calendarDate,
+                    completedAtLateNight = isLateNight,
+                )
+            }
         }
         scope.launch {
             try {
@@ -209,6 +252,7 @@ class RoutineTimerController(
                     completedStepsCount = completedState.completedStepsCount,
                     totalStepsCount = completedState.steps.size,
                     stepOutcomes = completedState.recordedSteps,
+                    date = effectiveDate,
                 )
                 deferred.complete(logId)
             } catch (e: Exception) {

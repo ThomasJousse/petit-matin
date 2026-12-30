@@ -46,6 +46,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +85,9 @@ import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun RoutinePlayerScreen(
@@ -95,6 +101,7 @@ fun RoutinePlayerScreen(
     onToggleSubAction: (Long) -> Unit,
     onQuitRoutine: () -> Unit,
     onSaveCompletedCheckIn: (SessionMood?, String?) -> Unit,
+    onChangeCompletedDate: (LocalDate) -> Unit,
     onApplyDurationSuggestion: (DurationSuggestion) -> Unit,
     onDismissDurationSuggestion: (DurationSuggestion) -> Unit,
     onDismissCompleted: (mood: SessionMood?, note: String?, saveCheckIn: Boolean) -> Unit,
@@ -155,6 +162,7 @@ fun RoutinePlayerScreen(
                     completedNote = updated
                     hasModifiedCheckIn = true
                 },
+                onChangeCompletedDate = onChangeCompletedDate,
                 onApplyDurationSuggestion = onApplyDurationSuggestion,
                 onDismissDurationSuggestion = onDismissDurationSuggestion,
                 onDone = {
@@ -601,6 +609,7 @@ private fun RoutineCompletedView(
     durationSuggestions: List<DurationSuggestion>,
     onSelectMood: (SessionMood?) -> Unit,
     onNoteChange: (String) -> Unit,
+    onChangeCompletedDate: (LocalDate) -> Unit,
     onApplyDurationSuggestion: (DurationSuggestion) -> Unit,
     onDismissDurationSuggestion: (DurationSuggestion) -> Unit,
     onDone: () -> Unit,
@@ -634,8 +643,20 @@ private fun RoutineCompletedView(
 
         Spacer(modifier = Modifier.height(6.dp))
 
+        val completedDate = state.completedDate
+        val calendarDate = state.completedCalendarDate
+        val completionSubtitle = remember(completedDate, calendarDate) {
+            if (completedDate != null && calendarDate != null && completedDate.isBefore(calendarDate)) {
+                val formatted = completedDate.format(
+                    DateTimeFormatter.ofPattern("EEEE d MMM", Locale.FRANCE),
+                )
+                "Tu viens de terminer ta routine à ton rythme. Elle a été comptée pour la soirée d'hier ($formatted)."
+            } else {
+                "Tu viens de terminer ta routine à ton rythme. Elle a été ajoutée en douceur dans ton historique."
+            }
+        }
         Text(
-            text = "Tu viens de terminer ta routine à ton rythme. Elle a été ajoutée en douceur dans ton historique.",
+            text = completionSubtitle,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -685,6 +706,51 @@ private fun RoutineCompletedView(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+
+        if (state.completedAtLateNight && calendarDate != null && completedDate != null) {
+            val yesterday = remember(calendarDate) { calendarDate.minusDays(1) }
+            val shortFmt = remember { DateTimeFormatter.ofPattern("EEE d", Locale.FRANCE) }
+            val yesterdayLabel = remember(yesterday) { "Hier soir (${yesterday.format(shortFmt)})" }
+            val todayLabel = remember(calendarDate) { "Aujourd'hui (${calendarDate.format(shortFmt)})" }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "🌙 Jour comptabilisé (après minuit)",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = completedDate == yesterday,
+                            onClick = { onChangeCompletedDate(yesterday) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        ) {
+                            Text(yesterdayLabel, maxLines = 1)
+                        }
+                        SegmentedButton(
+                            selected = completedDate == calendarDate,
+                            onClick = { onChangeCompletedDate(calendarDate) },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        ) {
+                            Text(todayLabel, maxLines = 1)
+                        }
+                    }
                 }
             }
         }

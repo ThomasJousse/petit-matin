@@ -59,6 +59,9 @@ interface CompletionDao {
     @Query("UPDATE completion_logs SET mood = :mood, note = :note WHERE id = :logId")
     suspend fun updateLogCheckIn(logId: Long, mood: String?, note: String?)
 
+    @Query("UPDATE completion_logs SET completedDate = :completedDate WHERE id = :logId")
+    suspend fun updateLogDate(logId: Long, completedDate: String)
+
     @Query("DELETE FROM completion_logs WHERE id = :logId")
     suspend fun deleteLogById(logId: Long)
 

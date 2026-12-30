@@ -83,6 +83,10 @@ class ManualCompletionRepositoryTest {
             val idx = logs.indexOfFirst { it.id == logId }
             if (idx >= 0) logs[idx] = logs[idx].copy(mood = mood, note = note)
         }
+        override suspend fun updateLogDate(logId: Long, completedDate: String) {
+            val idx = logs.indexOfFirst { it.id == logId }
+            if (idx >= 0) logs[idx] = logs[idx].copy(completedDate = completedDate)
+        }
         override suspend fun deleteLogById(logId: Long) {
             logs.removeAll { it.id == logId }
             stepLogs.removeAll { it.completionLogId == logId }
@@ -419,5 +423,73 @@ class ManualCompletionRepositoryTest {
         val updated = completionDao.logs.single()
         assertEquals(SessionMood.ENERGIZED, updated.sessionMood)
         assertNull(updated.note)
+    }
+
+    @Test
+    fun lateNightManualCompletionPreservesActualTimestampWhenRequested() = runTest {
+        val completionDao = FakeCompletionDao()
+        val repo = RoutineRepository(StubRoutineDao(), StubCustomActionDao(), completionDao)
+        val zone = ZoneId.of("Europe/Paris")
+        val today = LocalDate.of(2026, 12, 30)
+        val yesterday = LocalDate.of(2026, 12, 29)
+        val zeroThirtyMillis = today.atTime(0, 30).atZone(zone).toInstant().toEpochMilli()
+
+        val logId = repo.recordManualCompletion(
+            routineWithActions = sampleRoutine(moment = RoutineMoment.EVENING),
+            date = yesterday,
+            today = today,
+            nowMillis = zeroThirtyMillis,
+            zoneId = zone,
+            preserveActualTimestamp = true,
+        )
+
+        assertNotNull(logId)
+        val log = completionDao.logs.single()
+        assertEquals("2026-12-29", log.completedDate)
+        assertEquals(zeroThirtyMillis, log.completedAtMillis)
+    }
+
+    @Test
+    fun updateCompletionDateMovesLogToValidPastDateAndRejectsFutureOrInvalidId() = runTest {
+        val completionDao = FakeCompletionDao()
+        val repo = RoutineRepository(StubRoutineDao(), StubCustomActionDao(), completionDao)
+        val today = LocalDate.of(2026, 12, 30)
+        val yesterday = LocalDate.of(2026, 12, 29)
+        val originalMillis = 1_798_587_000_000L
+
+        val logId = repo.recordManualCompletion(
+            routineWithActions = sampleRoutine(moment = RoutineMoment.EVENING),
+            date = today,
+            mood = SessionMood.PEACEFUL,
+            note = "Routine du soir à 00h30",
+            today = today,
+            nowMillis = originalMillis,
+        )!!
+
+        // Future date is rejected
+        val futureMoved = repo.updateCompletionDate(
+            logId = logId,
+            newDate = today.plusDays(1),
+            today = today,
+        )
+        assertFalse(futureMoved)
+        assertEquals("2026-12-30", completionDao.logs.single().completedDate)
+
+        // Non-positive ID is rejected
+        assertFalse(repo.updateCompletionDate(logId = 0L, newDate = yesterday, today = today))
+
+        // Valid move to yesterday updates completedDate while preserving timestamp, check-in, and steps
+        val moved = repo.updateCompletionDate(
+            logId = logId,
+            newDate = yesterday,
+            today = today,
+        )
+        assertTrue(moved)
+        val updated = completionDao.logs.single()
+        assertEquals("2026-12-29", updated.completedDate)
+        assertEquals(originalMillis, updated.completedAtMillis)
+        assertEquals(SessionMood.PEACEFUL, updated.sessionMood)
+        assertEquals("Routine du soir à 00h30", updated.note)
+        assertEquals(5, completionDao.stepLogs.size)
     }
 }

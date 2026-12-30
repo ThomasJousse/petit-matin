@@ -34,6 +34,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,9 +75,12 @@ fun ManualCompletionBottomSheet(
     initialRoutineId: Long?,
     date: LocalDate,
     allowRoutineSelection: Boolean,
+    allowLateNightDateSwitch: Boolean = false,
+    lateNightCalendarDate: LocalDate = LocalDate.now(),
     onDismiss: () -> Unit,
     onConfirm: suspend (
         routine: RoutineWithActions,
+        chosenDate: LocalDate,
         skippedActionIds: Set<Long>,
         skippedSubActionIds: Set<Long>,
         mood: SessionMood?,
@@ -104,6 +110,7 @@ fun ManualCompletionBottomSheet(
             ?: eligibleRoutines.first()
     }
 
+    var selectedDate by remember(date) { mutableStateOf(date) }
     var skippedActionIds by remember(selectedRoutine.routine.id) { mutableStateOf(emptySet<Long>()) }
     var skippedSubActionIds by remember(selectedRoutine.routine.id) { mutableStateOf(emptySet<Long>()) }
     var selectedMood by remember { mutableStateOf<SessionMood?>(null) }
@@ -119,12 +126,15 @@ fun ManualCompletionBottomSheet(
     val checkedDurationSeconds = checkedMainActions.sumOf { it.action.durationSeconds.coerceAtLeast(0) }
     val hasAnySkipped = skippedActionIds.isNotEmpty() || skippedSubActionIds.isNotEmpty()
 
-    val today = LocalDate.now()
-    val dateSubtitle = remember(date, today) {
-        if (date == today) {
+    val today = if (allowLateNightDateSwitch) lateNightCalendarDate else LocalDate.now()
+    val dateSubtitle = remember(selectedDate, today, allowLateNightDateSwitch) {
+        if (selectedDate == today) {
             "Pour aujourd'hui — décoche les étapes éventuellement passées."
+        } else if (allowLateNightDateSwitch && selectedDate == today.minusDays(1)) {
+            val formatted = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
+            "Pour la soirée d'hier ($formatted) — décoche les étapes éventuellement passées."
         } else {
-            val formatted = date.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
+            val formatted = selectedDate.format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE))
             "Pour le $formatted — décoche les étapes éventuellement passées."
         }
     }
@@ -155,6 +165,30 @@ fun ManualCompletionBottomSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+
+            if (allowLateNightDateSwitch) {
+                val yesterday = remember(today) { today.minusDays(1) }
+                val shortFmt = remember { DateTimeFormatter.ofPattern("EEE d", Locale.FRANCE) }
+                val yesterdayLabel = remember(yesterday) { "Hier soir (${yesterday.format(shortFmt)})" }
+                val todayLabel = remember(today) { "Aujourd'hui (${today.format(shortFmt)})" }
+
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = selectedDate == yesterday,
+                        onClick = { if (!isSaving) selectedDate = yesterday },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) {
+                        Text(yesterdayLabel, maxLines = 1)
+                    }
+                    SegmentedButton(
+                        selected = selectedDate == today,
+                        onClick = { if (!isSaving) selectedDate = today },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) {
+                        Text(todayLabel, maxLines = 1)
+                    }
+                }
             }
 
             if (allowRoutineSelection && eligibleRoutines.size > 1) {
@@ -397,6 +431,7 @@ fun ManualCompletionBottomSheet(
                             try {
                                 onConfirm(
                                     selectedRoutine,
+                                    selectedDate,
                                     skippedActionIds,
                                     skippedSubActionIds,
                                     selectedMood,

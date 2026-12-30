@@ -19,7 +19,7 @@ object SunTimesCalculator {
     private const val DEFAULT_LATITUDE = 48.8566
     private const val DEFAULT_LONGITUDE = 2.3522
     private const val SUNSET_ZENITH_DEG = 90.833
-    private const val MORNING_CUTOFF_HOUR = 5
+    const val MORNING_CUTOFF_HOUR = 5
 
     fun sunsetLocalTime(
         date: LocalDate = LocalDate.now(),

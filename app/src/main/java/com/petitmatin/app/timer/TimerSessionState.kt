@@ -1,6 +1,8 @@
 package com.petitmatin.app.timer
 
+import com.petitmatin.app.data.local.RoutineMoment
 import com.petitmatin.app.data.local.RoutineWithActions
+import java.time.LocalDate
 
 data class TimerSubAction(
     val id: Long,
@@ -40,6 +42,7 @@ data class TimerSessionState(
     val routineId: Long = 0L,
     val routineName: String = "",
     val routineEmoji: String = "☀️",
+    val routineMoment: RoutineMoment = RoutineMoment.ANYTIME,
     val steps: List<TimerStep> = emptyList(),
     val currentIndex: Int = 0,
     val currentStepDurationSeconds: Int = 0,
@@ -51,6 +54,9 @@ data class TimerSessionState(
     val recordedSteps: List<StepOutcome> = emptyList(),
     val status: StepStatus = StepStatus.IDLE,
     val autoAdvance: Boolean = false,
+    val completedDate: LocalDate? = null,
+    val completedCalendarDate: LocalDate? = null,
+    val completedAtLateNight: Boolean = false,
 ) {
     val isActive: Boolean
         get() = status == StepStatus.RUNNING || status == StepStatus.PAUSED || status == StepStatus.WAITING_NEXT
@@ -113,6 +119,7 @@ object TimerStateReducer {
             routineId = routineWithActions.routine.id,
             routineName = routineWithActions.routine.name,
             routineEmoji = routineWithActions.routine.emoji,
+            routineMoment = routineWithActions.routine.routineMoment,
             steps = steps,
             autoAdvance = autoAdvance,
         )
@@ -124,6 +131,7 @@ object TimerStateReducer {
         routineEmoji: String,
         steps: List<TimerStep>,
         autoAdvance: Boolean,
+        routineMoment: RoutineMoment = RoutineMoment.ANYTIME,
     ): TimerSessionState {
         if (steps.isEmpty()) return TimerSessionState()
         val first = steps.first()
@@ -131,6 +139,7 @@ object TimerStateReducer {
             routineId = routineId,
             routineName = routineName,
             routineEmoji = routineEmoji,
+            routineMoment = routineMoment,
             steps = steps,
             currentIndex = 0,
             currentStepDurationSeconds = first.plannedDurationSeconds,

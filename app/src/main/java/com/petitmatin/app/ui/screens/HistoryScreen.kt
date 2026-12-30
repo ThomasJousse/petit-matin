@@ -8,6 +8,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EditCalendar
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -63,6 +66,7 @@ import com.petitmatin.app.data.local.CompletionLogWithSteps
 import com.petitmatin.app.data.local.CompletionStepLogEntity
 import com.petitmatin.app.data.local.RoutineWithActions
 import com.petitmatin.app.data.local.SessionMood
+import com.petitmatin.app.ui.components.ChangeSessionDateBottomSheet
 import com.petitmatin.app.ui.components.ManualCompletionBottomSheet
 import com.petitmatin.app.ui.components.SessionCheckInEditBottomSheet
 import com.petitmatin.app.ui.components.SessionCheckInSummaryBox
@@ -81,6 +85,7 @@ fun HistoryScreen(
     onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
     onDeleteLog: (Long) -> Unit,
     onUpdateSessionCheckIn: suspend (logId: Long, mood: SessionMood?, note: String?) -> Unit,
+    onMoveLogToDate: suspend (log: CompletionLogWithSteps, newDate: LocalDate) -> Boolean,
     onRecordManualCompletion: suspend (
         routine: RoutineWithActions,
         date: LocalDate,
@@ -95,6 +100,7 @@ fun HistoryScreen(
     var selectedDate by remember { mutableStateOf(LocalDate.now()) }
     var pendingDeleteLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
     var editingCheckInLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
+    var movingDateLog by remember { mutableStateOf<CompletionLogWithSteps?>(null) }
     var showManualSheet by remember { mutableStateOf(false) }
 
     val eligibleRoutines = remember(routines) {
@@ -220,6 +226,7 @@ fun HistoryScreen(
                     initiallyExpanded = idx == 0,
                     onToggleStepSkipped = onToggleStepSkipped,
                     onEditCheckIn = { editingCheckInLog = logWithSteps },
+                    onChangeDate = { movingDateLog = logWithSteps },
                     onRequestDelete = { pendingDeleteLog = logWithSteps },
                 )
             }
@@ -279,6 +286,28 @@ fun HistoryScreen(
         )
     }
 
+    movingDateLog?.let { target ->
+        val log = target.log
+        val currentLogDate = remember(log.completedDate) {
+            runCatching { LocalDate.parse(log.completedDate) }.getOrDefault(selectedDate)
+        }
+        val timeLabel = remember(log.completedAtMillis) {
+            Instant.ofEpochMilli(log.completedAtMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("HH'h'mm", Locale.FRANCE))
+        }
+        ChangeSessionDateBottomSheet(
+            routineEmoji = log.routineEmoji,
+            routineName = log.routineName,
+            currentDate = currentLogDate,
+            timeLabel = timeLabel,
+            onDismiss = { movingDateLog = null },
+            onConfirmDate = { newDate ->
+                onMoveLogToDate(target, newDate)
+            },
+        )
+    }
+
     if (showManualSheet && eligibleRoutines.isNotEmpty()) {
         val loggedRoutineIdsForSelectedDay = remember(selectedDayLogs) {
             selectedDayLogs.map { it.log.routineId }.toSet()
@@ -296,8 +325,8 @@ fun HistoryScreen(
             date = selectedDate,
             allowRoutineSelection = true,
             onDismiss = { showManualSheet = false },
-            onConfirm = { routine, skippedActions, skippedSubs, mood, note ->
-                onRecordManualCompletion(routine, selectedDate, skippedActions, skippedSubs, mood, note)
+            onConfirm = { routine, chosenDate, skippedActions, skippedSubs, mood, note ->
+                onRecordManualCompletion(routine, chosenDate, skippedActions, skippedSubs, mood, note)
             },
         )
     }
@@ -454,12 +483,14 @@ private fun MonthlyCalendarCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RoutineHistoryDetailCard(
     logWithSteps: CompletionLogWithSteps,
     initiallyExpanded: Boolean,
     onToggleStepSkipped: (CompletionStepLogEntity) -> Unit,
     onEditCheckIn: () -> Unit,
+    onChangeDate: () -> Unit,
     onRequestDelete: () -> Unit,
 ) {
     val log = logWithSteps.log
@@ -556,11 +587,24 @@ private fun RoutineHistoryDetailCard(
                             )
                         }
                     }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        TextButton(onClick = onChangeDate) {
+                            Icon(
+                                imageVector = Icons.Rounded.EditCalendar,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Changer le jour",
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+
                         TextButton(onClick = onEditCheckIn) {
                             Icon(
                                 imageVector = Icons.Rounded.EditNote,

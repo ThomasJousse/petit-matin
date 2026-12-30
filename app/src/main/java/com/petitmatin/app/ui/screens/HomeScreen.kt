@@ -70,11 +70,12 @@ import com.petitmatin.app.ui.components.ManualCompletionBottomSheet
 import com.petitmatin.app.ui.components.SunMood
 import com.petitmatin.app.update.AvailableUpdate
 import com.petitmatin.app.update.UpdateState
+import com.petitmatin.app.util.SessionDatePolicy
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
 import java.time.LocalDate
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.ZonedDateTime
 
 @Composable
@@ -91,6 +92,7 @@ fun HomeScreen(
     onStartRoutine: (RoutineWithActions) -> Unit,
     onRecordManualCompletion: suspend (
         routine: RoutineWithActions,
+        date: LocalDate,
         skippedActionIds: Set<Long>,
         skippedSubActionIds: Set<Long>,
         mood: SessionMood?,
@@ -112,7 +114,9 @@ fun HomeScreen(
     var showCreateDialog by remember { mutableStateOf(false) }
     var manualCompletionTarget by remember { mutableStateOf<RoutineWithActions?>(null) }
 
-    val currentHour = remember(nowMillis) { LocalTime.now().hour }
+    val currentDateTime = remember(nowMillis) { LocalDateTime.now() }
+    val currentHour = currentDateTime.hour
+    val isLateNight = remember(currentDateTime) { SessionDatePolicy.isLateNightWindow(currentDateTime) }
     val isAfterSunset = remember(nowMillis) { SunTimesCalculator.isMoonTime(ZonedDateTime.now()) }
     val currentMoment = remember(currentHour, isAfterSunset) {
         when {
@@ -351,11 +355,20 @@ fun HomeScreen(
                     featuredRoutine.routine.isDefault -> "⭐ Routine favorite"
                     else -> "${featuredRoutine.routine.routineMoment.emoji} ${featuredRoutine.routine.routineMoment.label}"
                 }
+                val featuredDoneLabel = if (featuredRoutine.routine.id in completedTodayRoutineIds) {
+                    if (isLateNight && featuredRoutine.routine.routineMoment == RoutineMoment.EVENING) {
+                        "Faite ce soir"
+                    } else {
+                        "Faite aujourd'hui"
+                    }
+                } else {
+                    null
+                }
                 FeaturedRoutineHeroCard(
                     routineWithActions = featuredRoutine,
                     badgeLabel = badgeLabel,
                     nowMillis = nowMillis,
-                    isCompletedToday = featuredRoutine.routine.id in completedTodayRoutineIds,
+                    completedBadgeLabel = featuredDoneLabel,
                     onStart = { onStartRoutine(featuredRoutine) },
                     onMarkAlreadyDone = { manualCompletionTarget = featuredRoutine },
                     onEdit = { onEditRoutine(featuredRoutine.routine.id) },
@@ -453,10 +466,19 @@ fun HomeScreen(
             }
         } else {
             items(otherRoutines, key = { it.routine.id }) { item ->
+                val doneLabel = if (item.routine.id in completedTodayRoutineIds) {
+                    if (isLateNight && item.routine.routineMoment == RoutineMoment.EVENING) {
+                        "Faite ce soir"
+                    } else {
+                        "Faite aujourd'hui"
+                    }
+                } else {
+                    null
+                }
                 CompactRoutineCard(
                     routineWithActions = item,
                     nowMillis = nowMillis,
-                    isCompletedToday = item.routine.id in completedTodayRoutineIds,
+                    completedBadgeLabel = doneLabel,
                     onStart = { onStartRoutine(item) },
                     onMarkAlreadyDone = { manualCompletionTarget = item },
                     onEdit = { onEditRoutine(item.routine.id) },
@@ -478,14 +500,21 @@ fun HomeScreen(
     }
 
     manualCompletionTarget?.let { target ->
+        val sheetNow = remember(target.routine.id) { LocalDateTime.now() }
+        val sheetLateNight = remember(sheetNow) { SessionDatePolicy.isLateNightWindow(sheetNow) }
+        val sheetDefaultDate = remember(target.routine.id, sheetNow) {
+            SessionDatePolicy.defaultCompletionDate(target.routine.routineMoment, sheetNow)
+        }
         ManualCompletionBottomSheet(
             routines = listOf(target),
             initialRoutineId = target.routine.id,
-            date = LocalDate.now(),
+            date = sheetDefaultDate,
             allowRoutineSelection = false,
+            allowLateNightDateSwitch = sheetLateNight,
+            lateNightCalendarDate = sheetNow.toLocalDate(),
             onDismiss = { manualCompletionTarget = null },
-            onConfirm = { routine, skippedActions, skippedSubs, mood, note ->
-                onRecordManualCompletion(routine, skippedActions, skippedSubs, mood, note)
+            onConfirm = { routine, chosenDate, skippedActions, skippedSubs, mood, note ->
+                onRecordManualCompletion(routine, chosenDate, skippedActions, skippedSubs, mood, note)
             },
         )
     }
@@ -497,7 +526,7 @@ private fun FeaturedRoutineHeroCard(
     routineWithActions: RoutineWithActions,
     badgeLabel: String,
     nowMillis: Long,
-    isCompletedToday: Boolean,
+    completedBadgeLabel: String?,
     onStart: () -> Unit,
     onMarkAlreadyDone: () -> Unit,
     onEdit: () -> Unit,
@@ -579,10 +608,10 @@ private fun FeaturedRoutineHeroCard(
                         highlighted = true,
                     )
                 }
-                if (isCompletedToday) {
+                if (completedBadgeLabel != null) {
                     InfoChip(
                         icon = { Icon(Icons.Rounded.Check, null, Modifier.size(14.dp)) },
-                        text = "Faite aujourd'hui",
+                        text = completedBadgeLabel,
                         highlighted = true,
                     )
                 }
@@ -699,7 +728,7 @@ private fun FeaturedRoutineHeroCard(
 private fun CompactRoutineCard(
     routineWithActions: RoutineWithActions,
     nowMillis: Long,
-    isCompletedToday: Boolean,
+    completedBadgeLabel: String?,
     onStart: () -> Unit,
     onMarkAlreadyDone: () -> Unit,
     onEdit: () -> Unit,
@@ -802,7 +831,7 @@ private fun CompactRoutineCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (isCompletedToday) {
+                    if (completedBadgeLabel != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
@@ -812,7 +841,7 @@ private fun CompactRoutineCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "Faite aujourd'hui",
+                                text = completedBadgeLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.secondary,
                             )

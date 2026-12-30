@@ -63,12 +63,14 @@ import com.petitmatin.app.ui.screens.SettingsScreen
 import com.petitmatin.app.ui.theme.PetitMatinTheme
 import com.petitmatin.app.update.UpdatePromptPolicy
 import com.petitmatin.app.update.UpdateState
+import com.petitmatin.app.util.SessionDatePolicy
 import com.petitmatin.app.util.SunTimesCalculator
 import com.petitmatin.app.util.TimeFormatters
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -161,11 +163,15 @@ fun PetitMatinApp(
 
         var showUpdateDialog by remember { mutableStateOf(false) }
         var promptedTagInSession by remember { mutableStateOf<String?>(null) }
+        var isMoonTime by remember { mutableStateOf(SunTimesCalculator.isMoonTime()) }
+        var currentDateTime by remember { mutableStateOf(LocalDateTime.now()) }
 
         DisposableEffect(lifecycleOwner) {
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     app.appUpdateManager.onAppResumed()
+                    isMoonTime = SunTimesCalculator.isMoonTime()
+                    currentDateTime = LocalDateTime.now()
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
@@ -239,21 +245,31 @@ fun PetitMatinApp(
 
         val showBottomBar = currentRoute in setOf(Routes.HOME, Routes.HISTORY, Routes.HABITS, Routes.SETTINGS)
         val snackbarHostState = remember { SnackbarHostState() }
-        var isMoonTime by remember { mutableStateOf(SunTimesCalculator.isMoonTime()) }
-        var todayDate by remember { mutableStateOf(LocalDate.now()) }
         LaunchedEffect(Unit) {
             while (true) {
                 delay(60_000L)
                 isMoonTime = SunTimesCalculator.isMoonTime()
-                todayDate = LocalDate.now()
+                currentDateTime = LocalDateTime.now()
             }
         }
 
-        val todayKey = remember(todayDate) { todayDate.format(DateTimeFormatter.ISO_LOCAL_DATE) }
-        val completedTodayRoutineIds = remember(allLogs, todayKey) {
-            allLogs
-                .filter { it.log.completedDate == todayKey }
-                .map { it.log.routineId }
+        val completedDatesByRoutineId = remember(allLogs) {
+            allLogs.groupBy(
+                keySelector = { it.log.routineId },
+                valueTransform = { it.log.completedDate },
+            ).mapValues { (_, dates) -> dates.toSet() }
+        }
+        val completedTodayRoutineIds = remember(routines, completedDatesByRoutineId, currentDateTime) {
+            routines
+                .filter { rwa ->
+                    SessionDatePolicy.isCompletedForActiveCycle(
+                        routineId = rwa.routine.id,
+                        moment = rwa.routine.routineMoment,
+                        completedDatesByRoutineId = completedDatesByRoutineId,
+                        now = currentDateTime,
+                    )
+                }
+                .map { it.routine.id }
                 .toSet()
         }
 
@@ -410,19 +426,27 @@ fun PetitMatinApp(
                                 launchSingleTop = true
                             }
                         },
-                        onRecordManualCompletion = { routine, skippedActionIds, skippedSubActionIds, mood, note ->
+                        onRecordManualCompletion = { routine, chosenDate, skippedActionIds, skippedSubActionIds, mood, note ->
+                            val today = LocalDate.now()
                             val savedId = app.routineRepository.recordManualCompletion(
                                 routineWithActions = routine,
-                                date = LocalDate.now(),
+                                date = chosenDate,
                                 skippedActionIds = skippedActionIds,
                                 skippedSubActionIds = skippedSubActionIds,
                                 mood = mood,
                                 note = note,
+                                today = today,
+                                preserveActualTimestamp = true,
                             )
                             if (savedId != null) {
+                                val dateLabel = when (chosenDate) {
+                                    today -> "pour aujourd'hui"
+                                    today.minusDays(1) -> "pour hier soir"
+                                    else -> "pour le ${chosenDate.format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE))}"
+                                }
                                 scope.launch {
                                     snackbarHostState.showSnackbar(
-                                        "${routine.routine.emoji} ${routine.routine.name} enregistrée pour aujourd'hui ✨",
+                                        "${routine.routine.emoji} ${routine.routine.name} enregistrée $dateLabel ✨",
                                     )
                                 }
                             }
@@ -460,6 +484,23 @@ fun PetitMatinApp(
                                 mood = mood,
                                 note = note,
                             )
+                        },
+                        onMoveLogToDate = { logWithSteps, newDate ->
+                            val moved = app.routineRepository.updateCompletionDate(
+                                logId = logWithSteps.log.id,
+                                newDate = newDate,
+                            )
+                            if (moved) {
+                                val formatted = newDate.format(
+                                    DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.FRANCE),
+                                )
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        "${logWithSteps.log.routineEmoji} ${logWithSteps.log.routineName} déplacée au $formatted ✨",
+                                    )
+                                }
+                            }
+                            moved
                         },
                         onRecordManualCompletion = { routine, date, skippedActionIds, skippedSubActionIds, mood, note ->
                             val savedId = app.routineRepository.recordManualCompletion(
@@ -748,6 +789,9 @@ fun PetitMatinApp(
                         },
                         onSaveCompletedCheckIn = { mood, note ->
                             app.timerController.saveCompletedCheckIn(mood, note)
+                        },
+                        onChangeCompletedDate = { newDate ->
+                            app.timerController.updateCompletedDate(newDate)
                         },
                         onApplyDurationSuggestion = applyDurationSuggestion,
                         onDismissDurationSuggestion = dismissDurationSuggestion,
